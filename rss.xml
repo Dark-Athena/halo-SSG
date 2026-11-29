@@ -6,6 +6,24 @@
     <description/>
     <language>zh-CN</language>
     <item>
+      <title>【GaussDB】金融稳定版ustore匿名块循环膨胀:insert为什么不复用delete掉的空间</title>
+      <link>https://www.darkathena.top/archives/gaussdb-505-2-1-spc0800-ustore-plsql-table-bloat</link>
+      <description>【GaussDB】金融稳定版ustore表循环执行匿名块膨胀:insert为什么不复用delete掉的空间 之前我有文章记录了在GaussDB506版本上存在ustore表膨胀的情况，手动执行相同用例在505.2.1SPC0800上没有复现，但是稍微改动下就复现了，但这个版本并没有出现像506版本上</description>
+      <pubDate>Sun, 29 Nov 2026 14:27:18 +0000</pubDate>
+    </item>
+    <item>
+      <title>【GaussDB】排查TPOPS添加主机报错"Hostkey has been changed"的问题</title>
+      <link>https://www.darkathena.top/archives/gaussdb-tpops-add-host-hostkey-changed-error</link>
+      <description>【GaussDB】排查TPOPS添加主机报错"Hostkey has been changed"的问题 背景 近期有项目在TPOPS（26.861.0）上添加主机，遇到"Hostkey has been changed"这个报错。 [2026-11-27 18:25:12.446][ERROR][g</description>
+      <pubDate>Sun, 29 Nov 2026 14:27:06 +0000</pubDate>
+    </item>
+    <item>
+      <title>【GaussDB】排查在TPOPS上执行节点下电显示成功实际未关机的问题</title>
+      <link>https://www.darkathena.top/archives/gaussdb-tpops-node-power-off-success-but-node-not-shutdown</link>
+      <description>【GaussDB】排查在TPOPS上执行节点下电显示成功实际未关机的问题 背景 最近在一个GaussDB的项目里，遇到了一个华为现场工程师无法立即判断的问题，在拉二线分析。但我用AI先找到了原因，感觉比较有意思，特此记录一下。 首先有个前置背景： TPOPS版本是：V2.0_26.861.0 客户正</description>
+      <pubDate>Sun, 29 Nov 2026 10:18:12 +0000</pubDate>
+    </item>
+    <item>
       <title>【YashanDB】自治事务比ORACLE慢几百倍？查下来锅不在AT,在commit刷盘时机</title>
       <link>https://www.darkathena.top/archives/yashandb-oracle-autonomous-transaction-commit-flush</link>
       <description>【YashanDB】自治事务存储过程比ORACLE慢几百倍？查下来锅不在AT,在commit刷盘时机 前言 做ORACLE向国产库迁移的适配评估，自治事务(autonomous transaction)是个绕不开的东西,ORACLE里写日志的经典套路就是游标循环里调一个带pragma autonom</description>
@@ -300,27 +318,6 @@
       <link>https://www.darkathena.top/archives/copilot-cli-local</link>
       <description>告别束缚，自由飞翔：copilot-local 让 GitHub Copilot CLI 用上你自己的模型 你是否遇到过这样的困境：想用 GitHub Copilot CLI，却被官方模型限制、网络环境卡脖子、或者 API 额度不够用？现在，一个轻量级开源工具 copilot-local 彻底解决了</description>
       <pubDate>Wed, 06 May 2026 13:53:04 +0000</pubDate>
-      <category>AI</category>
-    </item>
-    <item>
-      <title>告别重复输入密码：SSK — 一行命令搞定 SSH 免密登录</title>
-      <link>https://www.darkathena.top/archives/ssk-a-command-ssh-connect-without-password</link>
-      <description>告别重复输入密码：SSK — 一行命令搞定 SSH 免密登录 前言 你是否也有这样的烦恼？ 作为开发者或运维工程师，每天要通过 SSH 连接大量远程服务器。每次连接都要输入密码，不仅繁琐，还严重影响效率。更让人头疼的是： Windows 用户想要配置 SSH 免密登录，需要手动执行 ssh-keyg</description>
-      <pubDate>Wed, 06 May 2026 13:52:58 +0000</pubDate>
-      <category>批处理（bat/sh）</category>
-    </item>
-    <item>
-      <title>Claude Desktop App 连接本地 LLM 完整配置指南</title>
-      <link>https://www.darkathena.top/archives/claude-desktop-app-connect-local-llm</link>
-      <description>Claude Desktop App 连接本地 LLM 完整配置指南 环境：macOS (Apple Silicon)、Claude Desktop App、LM Studio、Claude Code Router (ccr) 最后更新：2026-04-26 1. 架构概览 Claude Deskt</description>
-      <pubDate>Wed, 06 May 2026 13:48:12 +0000</pubDate>
-      <category>AI</category>
-    </item>
-    <item>
-      <title>将 无官方订阅的Claude Code 接入飞书：cc-connect 配置踩坑全记录</title>
-      <link>https://www.darkathena.top/archives/claude-code-local-model-cc-connect-feishu-guide</link>
-      <description>将 无官方订阅的Claude Code 接入飞书：cc-connect 配置踩坑全记录 背景 Claude Code 是 Anthropic 推出的终端 AI 编程助手，能力很强，但只能通过本地终端使用（Remote Control和Channels都需要订阅）。cc-connect 是一个开源工具</description>
-      <pubDate>Tue, 05 May 2026 17:00:51 +0000</pubDate>
       <category>AI</category>
     </item>
   </channel>

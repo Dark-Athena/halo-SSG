@@ -149,14 +149,14 @@
         
         <span>2026-01-30</span>
         
-        <span>159 阅读</span>
+        <span>173 阅读</span>
         
     </div>
     <div class="post-body">
         <article class="joe_detail__article animated fadeIn center-img line-numbers">
 <div id="post-inner">
 
-<h1 id="大表数据高效切片-基于主键的无排序Where条件生成算法">大表数据高效切片：基于主键的无排序Where条件生成算法</h1>
+<h1 id="大表数据高效切片基于主键的无排序where条件生成算法">大表数据高效切片：基于主键的无排序Where条件生成算法</h1>
 <h2 id="背景">背景</h2>
 <p>在异构数据库迁移的项目中，核对迁移前后的大表数据一致性始终是一个难题，我之前有写过一个在库内计算全表特征值的对比工具（<a href="https://www.darkathena.top/archives/A-High-Efficiency-Solution-for-Data-Consistency-Verification-Between-Oracle-and-openGauss-GaussDB">【openGauss】Oracle与openGauss/GaussDB数据一致性高效核对方案</a>），但只适用于比对ORACLE和OG/PG系数据库，而且只能判断全表是否一致，无法找到差异行。另外，如果表超级大，进行一次全表扫描的开销也非常大，因此必须要考虑分片算法。而分片算法大多需要排序，一般就是基于主键排序，主键有多个字段就都要排，如果使用行号去做切片，那会导致每个分片查询实际上都进行了全表扫描，性能依旧很差。那么自然就能想到，需要使用索引字段作为分片条件，但复合主键如何生成where条件，能确保各分片数据不重叠无遗漏，这个算法就稍有难度了。</p>
 <p>本文尝试用AI来生成这个算法</p>
@@ -221,50 +221,9 @@ SELECT * FROM T_SPLIT_MILLION WHERE A = 2 AND B = 99 AND C &lt;= 999899  ;
 然后第一个分片，B除了有等于0的，还会有大于0的，由于第二个分片的第一行的B是75，所以第一个分片里的B的范围会在0到75之间（因为第一个分片的A都是0），由于还要分割C，所以这里需要分两种情况：B小于75的，以及B等于75的；<br/>
 当B小于75时，就不用管C了 <code>A = 0 AND B &gt; 0 AND B &lt; 75</code>；当B等于75时，由于第二个分片的第一行C是375，所以第一个分片C要小于375 <code>A = 0 AND B = 75 AND C &lt; 375</code>。</p>
 <p>用表格展示如下，肯定是无重叠无遗漏的：</p>
-<table>
-<thead>
-<tr>
-<th>piece</th>
-<th>A</th>
-<th>B</th>
-<th>C</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>1</td>
-<td>0</td>
-<td>0</td>
-<td>&gt;=300</td>
-</tr>
-<tr>
-<td>1</td>
-<td>0</td>
-<td>&gt;0&amp; &lt;75</td>
-<td>...</td>
-</tr>
-<tr>
-<td>1</td>
-<td>0</td>
-<td>75</td>
-<td>&lt;375</td>
-</tr>
-<tr>
-<td>2</td>
-<td>0</td>
-<td>75</td>
-<td>375</td>
-</tr>
-<tr>
-<td>...</td>
-<td>...</td>
-<td>...</td>
-<td>...</td>
-</tr>
-</tbody>
-</table>
+<table><thead><tr><th>piece</th><th>A</th><th>B</th><th>C</th></tr></thead><tbody><tr><td>1</td><td>0</td><td>0</td><td>&gt;=300</td></tr><tr><td>1</td><td>0</td><td>&gt;0&amp; &lt;75</td><td>...</td></tr><tr><td>1</td><td>0</td><td>75</td><td>&lt;375</td></tr><tr><td>2</td><td>0</td><td>75</td><td>375</td></tr><tr><td>...</td><td>...</td><td>...</td><td>...</td></tr></tbody></table>
 <p>这个充分利用了主键的有序性和唯一性来做切片分割，哪怕主键的前几个字段不具有区分度，也能进行很好的切片。 比如，如果A和B整列都是相同的值，那么组装的where条件里就只有C的范围有区别了。</p>
-<h2 id="VIBE-CODING">VIBE CODING</h2>
+<h2 id="vibe-coding">VIBE CODING</h2>
 <blockquote>
 <p>User: 我想设计一个算法，需求是，根据数据库内一张大表的主键，对数据表进行where条件切片查询，最好切片能比较平均，但行数不需要绝对相等，切片查询时不能排序，也就是说需要根据主键生成无重叠无遗漏的所有可能的where条件组合，而且主键可能是有多个字段的。你先想想有些什么方案</p>
 <p>GitHub Copilot: Enable GPT-5.2-Codex for all clients<br/>
@@ -273,16 +232,32 @@ SELECT * FROM T_SPLIT_MILLION WHERE A = 2 AND B = 99 AND C &lt;= 999899  ;
 <p>GitHub Copilot: Optimizing tool selection...I can’t enable “GPT-5.2-Codex” for you, but I can help with the slicing algorithm design.</p>
 <p><strong>思路选项（按复杂度从低到高）</strong></p>
 <ul>
-<li><strong>基于主键范围分片（单列数值/时间自增 PK）</strong>：预先探测 <code>MIN(pk), MAX(pk)</code>，按等区间或分位数区间生成条件：<code>pk BETWEEN a_i AND b_i</code>。简单高效，可能遇到数据分布不均导致部分切片偏大。</li>
-<li><strong>基于直方图/分位点的范围分片（单列 PK 非均匀分布）</strong>：利用数据库统计信息或抽样求分位点（如 0%, 1/k, 2/k, …, 100% 分位），构造 <code>pk &gt;= p_i AND pk &lt; p_{i+1}</code>。能显著均衡每片行数，无需排序。</li>
-<li><strong>基于采样估计的自适应范围分片（单列 PK，分布未知）</strong>：先抽样（如 Bernoulli/系统采样 1%），计算分位点，再生成范围。抽样成本低，均衡性较好。</li>
-<li><strong>基于索引游标的“跳步”分片（单列 PK，需更稳定均衡）</strong>：在索引序扫描中每累计 N 行记下当前 PK 作为边界，得到近似等行数区间：<code>pk &gt;= p_i AND pk &lt; p_{i+1}</code>。适合有索引且允许一次预扫描。</li>
-<li><strong>复合主键（多列）分片策略</strong>：</li>
+<li>
+<p><strong>基于主键范围分片（单列数值/时间自增 PK）</strong>：预先探测 <code>MIN(pk), MAX(pk)</code>，按等区间或分位数区间生成条件：<code>pk BETWEEN a_i AND b_i</code>。简单高效，可能遇到数据分布不均导致部分切片偏大。</p>
+</li>
+<li>
+<p><strong>基于直方图/分位点的范围分片（单列 PK 非均匀分布）</strong>：利用数据库统计信息或抽样求分位点（如 0%, 1/k, 2/k, …, 100% 分位），构造 <code>pk &gt;= p_i AND pk &lt; p_{i+1}</code>。能显著均衡每片行数，无需排序。</p>
+</li>
+<li>
+<p><strong>基于采样估计的自适应范围分片（单列 PK，分布未知）</strong>：先抽样（如 Bernoulli/系统采样 1%），计算分位点，再生成范围。抽样成本低，均衡性较好。</p>
+</li>
+<li>
+<p><strong>基于索引游标的“跳步”分片（单列 PK，需更稳定均衡）</strong>：在索引序扫描中每累计 N 行记下当前 PK 作为边界，得到近似等行数区间：<code>pk &gt;= p_i AND pk &lt; p_{i+1}</code>。适合有索引且允许一次预扫描。</p>
+</li>
+<li>
+<p><strong>复合主键（多列）分片策略</strong>：</p>
+</li>
 </ul>
 <ol>
-<li>如果复合键可线性化（如 <code>(date, id)</code>），先按主列分片，再在每片内用次键范围补充：<code>(date = d AND id BETWEEN x AND y)</code>，或 <code>((date = d AND id &gt;= x) OR (date &gt; d AND date &lt; d2) OR (date = d2 AND id &lt; y))</code>。</li>
-<li>如果有可唯一映射的哈希列：新增虚拟键 <code>h = hash(pk_tuple)</code>，按 <code>h</code> 范围/哈希桶分片，WHERE 用同样哈希表达式；缺点是不可避免哈希碰撞需联合主键过滤。</li>
-<li>字典序分片：基于聚集索引顺序，用边界元组切片（需能获取边界元组，通常要一次有序扫描或使用索引游标）。</li>
+<li>
+<p>如果复合键可线性化（如 <code>(date, id)</code>），先按主列分片，再在每片内用次键范围补充：<code>(date = d AND id BETWEEN x AND y)</code>，或 <code>((date = d AND id &gt;= x) OR (date &gt; d AND date &lt; d2) OR (date = d2 AND id &lt; y))</code>。</p>
+</li>
+<li>
+<p>如果有可唯一映射的哈希列：新增虚拟键 <code>h = hash(pk_tuple)</code>，按 <code>h</code> 范围/哈希桶分片，WHERE 用同样哈希表达式；缺点是不可避免哈希碰撞需联合主键过滤。</p>
+</li>
+<li>
+<p>字典序分片：基于聚集索引顺序，用边界元组切片（需能获取边界元组，通常要一次有序扫描或使用索引游标）。</p>
+</li>
 </ol>
 <ul>
 <li><strong>哈希桶分片（单列或多列组合）</strong>：用 <code>mod(hash(pk), k) = b</code> 生成 k 个桶；均衡性好但每片非连续、命中率可预测，且无法利用范围扫描优化（随机访问多）。</li>
@@ -313,7 +288,7 @@ SELECT * FROM T_SPLIT_MILLION WHERE A = 2 AND B = 99 AND C &lt;= 999899  ;
 <li>若抽样不足导致边界重复，应去重、压缩区间。</li>
 </ul>
 <hr/>
-<h3 id="单列主键-采样分位点范围分片-">单列主键（采样分位点范围分片）</h3>
+<h3 id="单列主键采样分位点范围分片">单列主键（采样分位点范围分片）</h3>
 <p><strong>获取分位点（示例：切成 k 片）</strong></p>
 <ul>
 <li>PostgreSQL（连续型或可排序标量 PK）：</li>
@@ -349,13 +324,19 @@ FROM your_table SAMPLE (1);  -- 1% 抽样，可调
 <li>数值、自增、时间戳、可排序文本（注意排序规则一致性：PG 受 collation 影响，Oracle 受 NLS_SORT/NLS_COMP 影响）。</li>
 </ul>
 <hr/>
-<h3 id="复合主键-主列范围---次列范围-词典序-">复合主键（主列范围 + 次列范围，词典序）</h3>
+<h3 id="复合主键主列范围--次列范围词典序">复合主键（主列范围 + 次列范围，词典序）</h3>
 <p>假设复合 PK 为 <code>(c1, c2)</code>，并有相应的复合索引。</p>
 <p><strong>步骤</strong></p>
 <ol>
-<li>对主列 <code>c1</code> 先做单列分位点（如切成 k 段）得到 <code>[d0 ... dk]</code>。</li>
-<li>每段内再对次列 <code>c2</code> 做分位点，或固定“次列桶数” <code>m</code>，在每个主列段上切 <code>c2</code> 的分位点。得到边界元组 <code>(d_i, e_j)</code>.</li>
-<li>生成词典序不重叠条件（左闭右开，最后一片右闭）：</li>
+<li>
+<p>对主列 <code>c1</code> 先做单列分位点（如切成 k 段）得到 <code>[d0 ... dk]</code>。</p>
+</li>
+<li>
+<p>每段内再对次列 <code>c2</code> 做分位点，或固定“次列桶数” <code>m</code>，在每个主列段上切 <code>c2</code> 的分位点。得到边界元组 <code>(d_i, e_j)</code>.</p>
+</li>
+<li>
+<p>生成词典序不重叠条件（左闭右开，最后一片右闭）：</p>
+</li>
 </ol>
 <ul>
 <li>片 (i, j) 的下界 <code>(lo_c1, lo_c2)</code>，上界 <code>(hi_c1, hi_c2)</code>，WHERE 模板：</li>
@@ -367,7 +348,9 @@ FROM your_table SAMPLE (1);  -- 1% 抽样，可调
 )
 </code></pre>
 <ul>
-<li>对首段/末段做闭区间调整：首段下界闭，末段上界闭。</li>
+<li>
+<p>对首段/末段做闭区间调整：首段下界闭，末段上界闭。</p>
+</li>
 </ul>
 <ol start="4">
 <li>若复合键有更多列，递归同样策略：先主列分段，再在每段内对子列分段，最终形成词典序区间。</li>
@@ -378,7 +361,7 @@ FROM your_table SAMPLE (1);  -- 1% 抽样，可调
 <li>Oracle：同理，用 <code>approx_percentile</code>/<code>percentile_disc</code> + <code>SAMPLE</code>，并加 <code>WHERE c1 BETWEEN d_i AND d_{i+1}</code> 的过滤。</li>
 </ul>
 <hr/>
-<h3 id="可选的-索引跳步-取边界-更稳定行数-">可选的“索引跳步”取边界（更稳定行数）</h3>
+<h3 id="可选的索引跳步取边界更稳定行数">可选的“索引跳步”取边界（更稳定行数）</h3>
 <p>如果采样分布不稳，可做一次索引顺序扫描（仅获取边界，不排序结果）：</p>
 <ul>
 <li>PG：<code>DECLARE cur CURSOR FOR SELECT pk FROM your_table ORDER BY pk</code>（准备阶段可排序）；每读 N 行记录当前 pk 作为边界；生成区间后正式查询不排序。</li>
@@ -399,11 +382,21 @@ FROM your_table SAMPLE (1);  -- 1% 抽样，可调
 <hr/>
 <p><strong>Single-column PK (range slices via quantiles)</strong></p>
 <ol>
-<li>Load all PKs into memory (array <code>a</code>).</li>
-<li>Compute quantile boundaries for <code>k</code> slices: positions <code>i/k</code> for i=0..k. Use <code>np.quantile(a, q, method="linear")</code>.</li>
-<li>Deduplicate boundaries; if adjacent boundaries equal, merge (avoid empty slices).</li>
-<li>Build left-closed/right-open intervals, last one right-closed: slice i uses <code>[b[i], b[i+1])</code>, last uses <code>[b[-2], b[-1]]</code>.</li>
-<li>WHERE templates:</li>
+<li>
+<p>Load all PKs into memory (array <code>a</code>).</p>
+</li>
+<li>
+<p>Compute quantile boundaries for <code>k</code> slices: positions <code>i/k</code> for i=0..k. Use <code>np.quantile(a, q, method="linear")</code>.</p>
+</li>
+<li>
+<p>Deduplicate boundaries; if adjacent boundaries equal, merge (avoid empty slices).</p>
+</li>
+<li>
+<p>Build left-closed/right-open intervals, last one right-closed: slice i uses <code>[b[i], b[i+1])</code>, last uses <code>[b[-2], b[-1]]</code>.</p>
+</li>
+<li>
+<p>WHERE templates:</p>
+</li>
 </ol>
 <ul>
 <li>Middle slices: <code>pk &gt;= :lo AND pk &lt; :hi</code></li>
@@ -437,7 +430,9 @@ def make_single_pk_slices(values, k):
 Idea: sort tuples lexicographically in memory, then cut by index; or do hierarchical quantiles.</p>
 <p>Two practical approaches:</p>
 <ul>
-<li><strong>A. Global lexicographic cut (simpler, good balance)</strong></li>
+<li>
+<p><strong>A. Global lexicographic cut (simpler, good balance)</strong></p>
+</li>
 </ul>
 <ol>
 <li>Load all PK tuples <code>(c1, c2, ..., cm)</code> into memory.</li>
@@ -459,7 +454,9 @@ For more columns, nest the same pattern (lexicographic compare).</li>
 </ul>
 <p>Complexity: O(n log n) for sort, then O(k) to emit slices. Memory: store tuples + sorted order.</p>
 <ul>
-<li><strong>B. Hierarchical quantiles (better balance when skewed on c1)</strong></li>
+<li>
+<p><strong>B. Hierarchical quantiles (better balance when skewed on c1)</strong></p>
+</li>
 </ul>
 <ol>
 <li>On primary column <code>c1</code>, compute quantile boundaries as in single-PK to get <code>k1</code> buckets.</li>
@@ -524,14 +521,26 @@ Pros: more even when <code>c1</code> distribution is skewed; cons: more code.</l
 </ul>
 <p>使用说明（中文）：</p>
 <ul>
-<li>参数：表名 <code>table</code>，分片数 <code>k</code>，数据库类型 <code>dbtype</code>（<code>pg</code> 或 <code>ora</code>），以及已建立的连接 <code>conn</code>。</li>
-<li>程序步骤：</li>
+<li>
+<p>参数：表名 <code>table</code>，分片数 <code>k</code>，数据库类型 <code>dbtype</code>（<code>pg</code> 或 <code>ora</code>），以及已建立的连接 <code>conn</code>。</p>
+</li>
+<li>
+<p>程序步骤：</p>
+</li>
 </ul>
 <ol>
-<li>查询主键列名。</li>
-<li>一次性拉取该表的全部主键值。</li>
-<li>单列 PK：用分位点生成范围；复合 PK：词典序排序后按行数均分。</li>
-<li>输出每个分片的完整 SQL（互不重叠、覆盖全表，最后一片右闭确保不遗漏）。</li>
+<li>
+<p>查询主键列名。</p>
+</li>
+<li>
+<p>一次性拉取该表的全部主键值。</p>
+</li>
+<li>
+<p>单列 PK：用分位点生成范围；复合 PK：词典序排序后按行数均分。</p>
+</li>
+<li>
+<p>输出每个分片的完整 SQL（互不重叠、覆盖全表，最后一片右闭确保不遗漏）。</p>
+</li>
 </ol>
 <ul>
 <li>为了演示简洁，代码里把边界值直接嵌入 SQL；在生产环境请改成绑定变量（参数化）以防注入和提升执行计划复用。</li>
@@ -539,16 +548,15 @@ Pros: more even when <code>c1</code> distribution is skewed; cons: more code.</l
 </ul>
 <p>需要我进一步把复合键的 WHERE 生成部分简化/优化，或者给出参数化版本（占位符）吗？</p>
 <p>User: 你在当前目录生成可运行的项目吧</p>
-<p>GitHub Copilot: Read [](file:///e%3A/gitee/split_data)</p>
-<p>Read [](file:///e%3A/gitee/split_data/.github)</p>
+<p>GitHub Copilot: Read <a></a></p>
+<p>Read <a></a></p>
 <p>Created 3 todos</p>
-<p>Created [](file:///e%3A/gitee/split_data/requirements.txt)</p>
-<p>Created [](file:///e%3A/gitee/split_data/slice_sql.py)</p>
-<p>Created [](file:///e%3A/gitee/split_data/README.md)</p>
+<p>Created <a></a></p>
+<p>Created <a></a></p>
+<p>Created <a></a></p>
 <p>Completed: <em>Scaffold Python project structure</em> (1/3)</p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p><strong>完成内容</strong></p>
 <ul>
 <li>新增可运行的分片 SQL 生成脚本 slice_sql.py：支持 PostgreSQL/Oracle，自动读取主键列和主键值，按分位点（单列）或词典序均分（复合列）生成覆盖全表、无重叠的 WHERE 分片 SQL。</li>
@@ -572,7 +580,7 @@ Pros: more even when <code>c1</code> distribution is skewed; cons: more code.</l
 <p>GitHub Copilot: 我可以用你提供的连接串跑一次脚本生成分片 SQL，但还需要表名和分片数（<code>--table</code> 和 <code>--slices</code>）。另外需要确认本机是否已安装 Oracle Instant Client（<code>cx_Oracle</code> 运行依赖）。请告诉我目标表名和希望的分片数量，我再按你的连接串执行并把输出贴给你。</p>
 <p>User: 你构造的测试用例需要包含建表以及数据构造</p>
 <p>GitHub Copilot: 我无法直接访问该数据库，但给你一套可复制执行的 Oracle 测试脚本和运行命令，按顺序跑即可验证分片输出。</p>
-<h2 id="1--建表与造数-在目标库执行-">1) 建表与造数（在目标库执行）</h2>
+<h2 id="1-建表与造数在目标库执行">1) 建表与造数（在目标库执行）</h2>
 <pre><code class="language-sql">-- 创建测试表（主键为复合：dt, id）
 CREATE TABLE T_SPLIT_TEST (
  DT  DATE        NOT NULL,
@@ -593,7 +601,7 @@ BEGIN
 END;
 /
 </code></pre>
-<h2 id="2--运行切片生成-在当前目录执行-">2) 运行切片生成（在当前目录执行）</h2>
+<h2 id="2-运行切片生成在当前目录执行">2) 运行切片生成（在当前目录执行）</h2>
 <p>假设切成 4 片：</p>
 <pre><code class="language-bash">python slice_sql.py ^
  --dbtype ora ^
@@ -601,13 +609,13 @@ END;
  --table T_SPLIT_TEST ^
  --slices 4
 </code></pre>
-<h2 id="3--预期输出示例-形式类似-">3) 预期输出示例（形式类似）</h2>
+<h2 id="3-预期输出示例形式类似">3) 预期输出示例（形式类似）</h2>
 <p>程序会打印 4 条 SQL，每条互不重叠且覆盖全表，形如：</p>
 <pre><code>SELECT * FROM T_SPLIT_TEST WHERE (dt &gt;= TO_DATE(...) AND ... ) AND (...);
 ...
 </code></pre>
 <p>（具体边界取决于实际数据与排序）</p>
-<h2 id="4--单列主键测试-可选-">4) 单列主键测试（可选）</h2>
+<h2 id="4-单列主键测试可选">4) 单列主键测试（可选）</h2>
 <p>如果想测试单列主键，把建表改为：</p>
 <pre><code class="language-sql">CREATE TABLE T_SPLIT_SINGLE (
  ID NUMBER(10) PRIMARY KEY,
@@ -627,12 +635,11 @@ COMMIT;
 <p>如需我调整分片数量或换主键形态，再告诉我。</p>
 <p>User: 我给了你数据库访问地址，你直接建表就行</p>
 <p>GitHub Copilot:</p>
-<p>Created [](file:///e%3A/gitee/split_data/seed_oracle.py)</p>
+<p>Created <a></a></p>
 <p>Ran terminal command: python seed_oracle.py</p>
 <p>Ran terminal command: python slice_sql.py --dbtype ora --conn "system/oracle@192.168.56.227:1527/pdb1" --table T_SPLIT_TEST --slices 4</p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python slice_sql.py --dbtype ora --conn "system/oracle@192.168.56.227:1527/pdb1" --table T_SPLIT_TEST --slices 4</p>
 <p>Ran terminal command: python slice_sql.py --dbtype ora --conn "system/oracle@192.168.56.227:1527/pdb1" --table T_SPLIT_SINGLE --slices 4</p>
 <ul>
@@ -641,13 +648,23 @@ COMMIT;
 </ul>
 <p><strong>当前分片输出示例</strong></p>
 <ul>
-<li>复合主键表 <code>T_SPLIT_TEST</code>（4 片）：</li>
+<li>
+<p>复合主键表 <code>T_SPLIT_TEST</code>（4 片）：</p>
+</li>
 </ul>
 <ol>
-<li><code>DT=2026-01-26 AND ID&gt;=1 AND ID&lt;9</code></li>
-<li><code>DT=2026-01-26 AND ID&gt;=9</code> 或 <code>DT=2026-01-27 AND ID&lt;7</code></li>
-<li><code>DT=2026-01-27 AND ID&gt;=7</code> 或 <code>DT=2026-01-28 AND ID&lt;5</code></li>
-<li><code>DT=2026-01-28 AND ID&gt;=5 AND ID&lt;=10</code></li>
+<li>
+<p><code>DT=2026-01-26 AND ID&gt;=1 AND ID&lt;9</code></p>
+</li>
+<li>
+<p><code>DT=2026-01-26 AND ID&gt;=9</code> 或 <code>DT=2026-01-27 AND ID&lt;7</code></p>
+</li>
+<li>
+<p><code>DT=2026-01-27 AND ID&gt;=7</code> 或 <code>DT=2026-01-28 AND ID&lt;5</code></p>
+</li>
+<li>
+<p><code>DT=2026-01-28 AND ID&gt;=5 AND ID&lt;=10</code></p>
+</li>
 </ol>
 <ul>
 <li>单列主键表 <code>T_SPLIT_SINGLE</code>（4 片）：<code>[1,8.25)</code>, <code>[8.25,15.5)</code>, <code>[15.5,22.75)</code>, <code>[22.75,30]</code>。</li>
@@ -662,18 +679,23 @@ python slice_sql.py --dbtype ora --conn "system/oracle@192.168.56.227:1527/pdb1"
 <p>User: 1.你这个分片SQL里为什么会有这么多OR,这样是否会导致无法走到索引扫描？<br/>
 2.你确认生成的分片SQL是可以执行的么，看上去感觉执行应该会报错</p>
 <p>GitHub Copilot: Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python slice_sql.py --dbtype ora --conn "system/oracle@192.168.56.227:1527/pdb1" --table T_SPLIT_TEST --slices 4</p>
 <p>Ran terminal command: python slice_sql.py --dbtype ora --conn "system/oracle@192.168.56.227:1527/pdb1" --table T_SPLIT_SINGLE --slices 4</p>
 <ol>
-<li>关于 OR 过多导致索引扫描问题</li>
+<li>
+<p>关于 OR 过多导致索引扫描问题</p>
+</li>
 </ol>
 <ul>
-<li>之前的词典序区间用多重 OR，会削弱复合主键索引的可用性。已改为行值比较 <code>(c1, c2, ...) &gt;= (...) AND (c1, c2, ...) &lt; / &lt;= (...)</code>，这在 Oracle 和 PG 都是标准的行值比较，可直接走复合主键索引，避免全表扫描。</li>
+<li>
+<p>之前的词典序区间用多重 OR，会削弱复合主键索引的可用性。已改为行值比较 <code>(c1, c2, ...) &gt;= (...) AND (c1, c2, ...) &lt; / &lt;= (...)</code>，这在 Oracle 和 PG 都是标准的行值比较，可直接走复合主键索引，避免全表扫描。</p>
+</li>
 </ul>
 <ol start="2">
-<li>关于可执行性</li>
+<li>
+<p>关于可执行性</p>
+</li>
 </ol>
 <ul>
 <li>之前打印的日期没带引号/转换，确实在 Oracle 会报错。现已改为 ANSI 字面量：<code>DATE 'YYYY-MM-DD'</code> / <code>TIMESTAMP 'YYYY-MM-DD HH24:MI:SS'</code>，PG 与 Oracle 都支持，可直接执行。</li>
@@ -696,13 +718,11 @@ SELECT * FROM T_SPLIT_SINGLE WHERE ID &gt;= 22.75 AND ID &lt;= 30.0;
 <p>说明：当前表达式是索引可用的形式；若要进一步参数化以重复执行、复用执行计划，可把字面量改成绑定变量（占位符），Oracle 用 <code>:1,:2,...</code>，PG 用 <code>%s</code>/<code>$1</code> 传参。说明：当前表达式是索引可用的形式；若要进一步参数化以重复执行、复用执行计划，可把字面量改成绑定变量（占位符），Oracle 用 <code>:1,:2,...</code>，PG 用 <code>%s</code>/<code>$1</code> 传参。</p>
 <p>Made changes.</p>
 <p>User: 你测试一下这些分片查询的结果是否准确</p>
-<p>GitHub Copilot: Created [](file:///e%3A/gitee/split_data/verify_slices.py)</p>
+<p>GitHub Copilot: Created <a></a></p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python verify_slices.py</p>
 <p>Ran terminal command: python - &lt;&lt;'PY'<br/>
 import cx_Oracle<br/>
@@ -714,12 +734,10 @@ print(cur.fetchone())<br/>
 PY</p>
 <p>Ran terminal command: python -c "import cx_Oracle;conn=cx_Oracle.connect('system/oracle@192.168.56.227:1527/pdb1');cur=conn.cursor();sql="SELECT COUNT(*) FROM T_SPLIT_TEST WHERE ((DT, ID) &gt;= (TIMESTAMP '2026-01-26 00:00:00', 1)) AND ((DT, ID) &lt; (TIMESTAMP '2026-01-26 00:00:00', 9))";cur.execute(sql);print(cur.fetchone());cur.close();conn.close()"</p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python verify_slices.py</p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python verify_slices.py</p>
 <p>已验证分片准确性：</p>
 <ul>
@@ -756,7 +774,7 @@ for row in plan:<br/>
 print(row[0])</p>
 <p>cur.close(); conn.close()<br/>
 PY</p>
-<p>Created [](file:///e%3A/gitee/split_data/explain_plan.py)</p>
+<p>Created <a></a></p>
 <p>Ran terminal command: python explain_plan.py</p>
 <p><strong>执行计划摘要（Oracle，表 T_SPLIT_TEST，4 个分片）</strong></p>
 <ul>
@@ -779,8 +797,7 @@ PY</p>
 <p>Made changes.</p>
 <p>User: 你先看一下加hint的执行计划</p>
 <p>GitHub Copilot: Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python explain_plan.py</p>
 <p>执行计划（已加 <code>/*+ INDEX(T_SPLIT_TEST PK_T_SPLIT_TEST) */</code>）结果：</p>
 <ul>
@@ -824,15 +841,12 @@ WHERE DT &gt; DATE '2026-01-26' AND DT &lt; DATE '2026-01-26'; -- 此段为空�
 </ol>
 <p>User: 那就多段AND吧，不需要UNION ALL了，直接再拆成多个分片SQL</p>
 <p>GitHub Copilot: Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python slice_sql.py --dbtype ora --conn "system/oracle@192.168.56.227:1527/pdb1" --table T_SPLIT_TEST --slices 4</p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python explain_plan.py</p>
 <p>执行计划结果（已改为纯 AND 范围、无 OR/UNION，且加了 PK hint）：</p>
 <ul>
@@ -852,24 +866,22 @@ SELECT * FROM T_SPLIT_TEST WHERE DT = DATE '2026-01-28' AND ID &gt;= 5 AND ID &l
 <p>如需针对不同表/分片数自动输出这些 AND 范围语句，已更新的脚本会直接生成多条（每个原片段可能拆成多条）以保证索引范围扫描。</p>
 <p>Made changes.</p>
 <p>User: 构造一个一百万行的表，主键3个字段，输入分片为4测试一下</p>
-<p>GitHub Copilot: Created [](file:///e%3A/gitee/split_data/seed_million_oracle.py)</p>
+<p>GitHub Copilot: Created <a></a></p>
 <p>Ran terminal command: python seed_million_oracle.py</p>
 <p>Ran terminal command: python slice_sql.py --dbtype ora --conn "system/oracle@192.168.56.227:1527/pdb1" --table T_SPLIT_MILLION --slices 4 &gt; slices_million.sql</p>
-<p>Read [](file:///e%3A/gitee/split_data/slice_sql.py#1-1), lines 1 to 260</p>
+<p>Read <a></a>, lines 1 to 260</p>
 <p>Ran terminal command: python slice_sql.py --dbtype ora --conn "system/oracle@192.168.56.227:1527/pdb1" --table T_SPLIT_MILLION --slices 4</p>
 <p>Made changes.</p>
 <p>User: 这个执行太慢了，你先看下是哪里慢</p>
 <p>GitHub Copilot: Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python slice_sql.py --dbtype ora --conn "system/oracle@192.168.56.227:1527/pdb1" --table T_SPLIT_MILLION --slices 4 --profile &gt; slices_million.sql</p>
 <p>Ran terminal command: python slice_sql.py --dbtype ora --conn "system/oracle@192.168.56.227:1527/pdb1" --table T_SPLIT_MILLION --slices 4 --profile</p>
 <p>Made changes.</p>
 <p>User: 执行一直卡着</p>
 <p>GitHub Copilot: Ran terminal command: python slice_sql.py --dbtype ora --conn "system/oracle@192.168.56.227:1527/pdb1" --table T_SPLIT_MILLION --slices 4 --profile</p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python slice_sql.py --dbtype ora --conn "system/oracle@192.168.56.227:1527/pdb1" --table T_SPLIT_MILLION --slices 4 --profile</p>
 <p>卡住的原因已经找到了：全量拉取 100 万行主键耗时 12.56s，生成切片本身只花了 ~0.15s（profiling 输出：<code>fetch=12.558s, total=12.702s, rows=1000000, sqls=20</code>）。瓶颈在“把主键全部搬到客户端”，不是计算或打印。</p>
 <p>当前生成的 20 条 AND 范围语句已输出（因每个区间拆成多段，便于索引范围扫描）。若需要更快：</p>
@@ -882,14 +894,11 @@ SELECT * FROM T_SPLIT_TEST WHERE DT = DATE '2026-01-28' AND ID &gt;= 5 AND ID &l
 <p>Made changes.</p>
 <p>User: 需要</p>
 <p>GitHub Copilot: Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python slice_sql.py --dbtype ora --conn "system/oracle@192.168.56.227:1527/pdb1" --table T_SPLIT_MILLION --slices 4 --profile</p>
 <p>已改成“仅取边界行”方案，不再全量搬运主键。1,000,000 行三列主键、4 分片的 profiling：</p>
 <ul>
@@ -927,29 +936,24 @@ SELECT * FROM T_SPLIT_MILLION WHERE A = 100 AND B = 100 AND C &lt;= 100;
 <p>如需调分片数，直接改 <code>--slices</code>。</p>
 <p>Made changes.</p>
 <p>User: 在postgres里也测一下，连接信息 <code>host=192.168.56.131 port=7456 user=ogadmin password=gaussdb@123 dbname=postgres</code></p>
-<p>GitHub Copilot: Created [](file:///e%3A/gitee/split_data/seed_million_pg.py)</p>
+<p>GitHub Copilot: Created <a></a></p>
 <p>Ran terminal command: python seed_million_pg.py</p>
 <p>Ran terminal command: python slice_sql.py --dbtype pg --conn "host=192.168.56.131 port=7456 user=ogadmin password=gaussdb@123 dbname=postgres" --table t_split_million --slices 4 --profile</p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python slice_sql.py --dbtype pg --conn "host=192.168.56.131 port=7456 user=ogadmin password=gaussdb@123 dbname=postgres" --table t_split_million --slices 4 --profile</p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python slice_sql.py --dbtype pg --conn "host=192.168.56.131 port=7456 user=ogadmin password=gaussdb@123 dbname=postgres" --table t_split_million --slices 4 --profile</p>
-<p>Read [](file:///e%3A/gitee/split_data/slice_sql.py#30-30), lines 30 to 70</p>
+<p>Read <a></a>, lines 30 to 70</p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python slice_sql.py --dbtype pg --conn "host=192.168.56.131 port=7456 user=ogadmin password=gaussdb@123 dbname=postgres" --table t_split_million --slices 4 --profile</p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python slice_sql.py --dbtype pg --conn "host=192.168.56.131 port=7456 user=ogadmin password=gaussdb@123 dbname=postgres" --table t_split_million --slices 4 --profile</p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python slice_sql.py --dbtype pg --conn "host=192.168.56.131 port=7456 user=ogadmin password=gaussdb@123 dbname=postgres" --table t_split_million --slices 4 --profile</p>
 <p>Ran terminal command: python slice_sql.py --dbtype pg --conn "host=192.168.56.131 port=7456 user=ogadmin password=gaussdb@123 dbname=postgres" --table t_split_million --slices 4 --profile</p>
 <p>Ran terminal command: python - &lt;&lt;'PY'<br/>
@@ -979,30 +983,24 @@ PY</p>
 <p>Made changes.</p>
 <p>User: 这个库其实是GaussDB,部分语法和原生PG是不兼容的</p>
 <p>GitHub Copilot: Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python slice_sql.py --dbtype pg --conn "host=192.168.56.131 port=7456 user=ogadmin password=gaussdb@123 dbname=postgres" --table t_split_million --slices 4 --profile</p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python slice_sql.py --dbtype pg --conn "host=192.168.56.131 port=7456 user=ogadmin password=gaussdb@123 dbname=postgres" --table t_split_million --slices 4 --profile</p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python slice_sql.py --dbtype pg --conn "host=192.168.56.131 port=7456 user=ogadmin password=gaussdb@123 dbname=postgres" --table t_split_million --slices 4 --profile</p>
 <p>Ran terminal command: python slice_sql.py --dbtype pg --conn "host=192.168.56.131 port=7456 user=ogadmin password=gaussdb@123 dbname=postgres" --table t_split_million --slices 4 --profile</p>
-<p>Read [](file:///e%3A/gitee/split_data/slice_sql.py#1-1), lines 1 to 80</p>
+<p>Read <a></a>, lines 1 to 80</p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python slice_sql.py --dbtype pg --conn "host=192.168.56.131 port=7456 user=ogadmin password=gaussdb@123 dbname=postgres" --table t_split_million --slices 4 --profile</p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python slice_sql.py --dbtype pg --conn "host=192.168.56.131 port=7456 user=ogadmin password=gaussdb@123 dbname=postgres" --table t_split_million --slices 4 --profile</p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python slice_sql.py --dbtype pg --conn "host=192.168.56.131 port=7456 user=ogadmin password=gaussdb@123 dbname=postgres" --table t_split_million --slices 4 --profile</p>
 <p>在 GaussDB（PG 模式）已跑通 100 万行三列主键、4 分片的生成，耗时 ~1.4s（其中取边界 ~1.29s）。输出 20 条 AND 范围语句，示例与 Oracle 基本一致（字段名小写）：</p>
 <pre><code>SELECT * FROM t_split_million WHERE a = 1   AND b = 1   AND c &gt;= 1;
@@ -1021,8 +1019,7 @@ SELECT * FROM t_split_million WHERE a = 100 AND b = 100 AND c &lt;= 100;
 <p>Made changes.</p>
 <p>User: 校验分片查询性能和准确性</p>
 <p>GitHub Copilot: Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python verify_slices.py --dbtype pg --conn "host=192.168.56.131 port=7456 user=ogadmin password=gaussdb@123 dbname=postgres" --table t_split_million --slices 4</p>
 <p>校验结果（GaussDB/PG，表 t_split_million，4 片）：</p>
 <ul>
@@ -1035,11 +1032,10 @@ SELECT * FROM t_split_million WHERE a = 100 AND b = 100 AND c &lt;= 100;
 <p>结论：覆盖完整、无重叠，性能上生成和验证都在秒级完成。若想减少语句数量，可将拆分段落按同一片合并为 UNION ALL 执行，但当前形式有利于索引范围扫描。</p>
 <p>Made changes.</p>
 <p>User: 这个算法能不能再写一个java版本的？</p>
-<p>GitHub Copilot: Read [](file:///e%3A/gitee/split_data)</p>
-<p>Created [](file:///e%3A/gitee/split_data/SliceSql.java)</p>
+<p>GitHub Copilot: Read <a></a></p>
+<p>Created <a></a></p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>已新增 Java 版切片生成器 SliceSql.java：</p>
 <ul>
 <li>参数：<code>--dbtype=pg|ora</code>、<code>--url</code>、<code>--user</code>、<code>--password</code>、<code>--table</code>、<code>--slices</code>（默认 4）。</li>
@@ -1108,14 +1104,12 @@ at SliceSql.getPkColumns(SliceSql.java:59)
 <p>请确认是否让我直接修 Java 代码并重跑两端测试。</p>
 <p>User: 确认</p>
 <p>GitHub Copilot: Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Summarized conversation history</p>
-<p>Read [](file:///e%3A/gitee/split_data/SliceSql.java)</p>
+<p>Read <a></a></p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
-<p>Read [](file:///e%3A/gitee/split_data/SliceSql.java#1-1), lines 1 to 200</p>
+<pre><code></code></pre>
+<p>Read <a></a>, lines 1 to 200</p>
 <ul>
 <li>Updated PG/GaussDB PK discovery to read <code>conkey</code> first and map attnums to names, handling multiple driver array types, avoiding the prior FROM-clause error for GaussDB in SliceSql.java.</li>
 <li>Adjusted boundary row-number selection to generate clamped k+1 checkpoints, reducing degenerate ranges for single-PK slices in SliceSql.java.</li>
@@ -1134,15 +1128,14 @@ at SliceSql.getPkColumns(SliceSql.java:59)
 <p>GitHub Copilot: 需要 Oracle 连接信息才能跑：<code>--url</code>、<code>--user</code>、<code>--password</code>，以及表名（默认是 T_SPLIT_MILLION 吗？）。请提供这些参数，我来执行。</p>
 <p>User: 和前面测试过的一样</p>
 <p>GitHub Copilot: Searched for regex <code>jdbc:oracle|thin:@|oracle</code>, 20 results</p>
-<p>Read [](file:///e%3A/gitee/split_data/README.md)</p>
-<p>Read [](file:///e%3A/gitee/split_data/seed_million_oracle.py)</p>
+<p>Read <a></a></p>
+<p>Read <a></a></p>
 <p>Ran terminal command: java -cp ".;lib/*" SliceSql --dbtype=ora --url="jdbc:oracle:thin:@192.168.56.227:1527/pdb1" --user=system --password=oracle --table=T_SPLIT_MILLION --slices=4</p>
-<p>Read [](file:///e%3A/gitee/split_data/slice_sql.py#240-240), lines 240 to 307</p>
+<p>Read <a></a>, lines 240 to 307</p>
 <p>Searched for text <code>def build_composite_slice_wheres</code> (<code>**/slice_sql.py</code>), 1 result</p>
-<p>Read [](file:///e%3A/gitee/split_data/slice_sql.py#170-170), lines 170 to 230</p>
+<p>Read <a></a>, lines 170 to 230</p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: javac -cp "lib/*" SliceSql.java</p>
 <p>Ran terminal command: java -cp ".;lib/*" SliceSql --dbtype=ora --url="jdbc:oracle:thin:@192.168.56.227:1527/pdb1" --user=system --password=oracle --table=T_SPLIT_MILLION --slices=4</p>
 <p>编译后已按之前参数跑了 Oracle：</p>
@@ -1166,7 +1159,7 @@ at SliceSql.getPkColumns(SliceSql.java:59)
 <p>现在没有空区间的 “A &gt; 1 AND A &lt; 1” 之类的语句了。需要的话我可以再用 verify_slices.py 帮你对 Oracle 做全覆盖/无重叠校验，或者按你当前数据分布再调 slice 数。</p>
 <p>Made changes.</p>
 <p>User: 整理下项目目录</p>
-<p>GitHub Copilot: Read [](file:///e%3A/gitee/split_data)</p>
+<p>GitHub Copilot: Read <a></a></p>
 <p>可以按用途简单整理成下面结构（不动已有内容，只移动分类），你确认下是否 OK：</p>
 <ul>
 <li><code>java/</code>：SliceSql.java、SliceSql.class、（可放 JDBC 驱动 jar 的软链或说明）</li>
@@ -1178,29 +1171,27 @@ at SliceSql.getPkColumns(SliceSql.java:59)
 </ul>
 <p>如果这样可以，我来移动文件并更新 README 里的路径。</p>
 <p>User: 可以</p>
-<p>GitHub Copilot: Created [](file:///e%3A/gitee/split_data/java)</p>
-<p>Created [](file:///e%3A/gitee/split_data/python)</p>
-<p>Created [](file:///e%3A/gitee/split_data/sql)</p>
-<p>Created [](file:///e%3A/gitee/split_data/docs)</p>
+<p>GitHub Copilot: Created <a></a></p>
+<p>Created <a></a></p>
+<p>Created <a></a></p>
+<p>Created <a></a></p>
 <p>Ran terminal command: Move-Item -Force SliceSql.java java; Move-Item -Force SliceSql.class java\</p>
-<p>Read [](file:///e%3A/gitee/split_data)</p>
+<p>Read <a></a></p>
 <p>Ran terminal command: Move-Item -Force .\SliceSql.java .\java\SliceSql.java</p>
-<p>Read [](file:///e%3A/gitee/split_data)</p>
-<p>Read [](file:///e%3A/gitee/split_data/java)</p>
+<p>Read <a></a></p>
+<p>Read <a></a></p>
 <p>Ran terminal command: Move-Item -Force .\slice_sql.py .\python; Move-Item -Force .\verify_slices.py .\python; Move-Item -Force .\seed_million_pg.py .\python; Move-Item -Force .\seed_million_oracle.py .\python; Move-Item -Force .\seed_oracle.py .\python; Move-Item -Force .\explain_plan.py .\python; Move-Item -Force ._<em>pycache</em>_ .\python_<em>pycache</em>_</p>
-<p>Read [](file:///e%3A/gitee/split_data)</p>
+<p>Read <a></a></p>
 <p>Ran terminal command: Move-Item -Force .\slices_million.sql .\sql\</p>
 <p>Ran terminal command: Move-Item -Force .\README.md .\docs\README.md</p>
-<p>Read [](file:///e%3A/gitee/split_data/docs/README.md)</p>
+<p>Read <a></a></p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
-<p>Read [](file:///e%3A/gitee/split_data)</p>
-<p>Read [](file:///e%3A/gitee/split_data/python)</p>
-<p>Read [](file:///e%3A/gitee/split_data/sql)</p>
+<pre><code></code></pre>
+<p>Read <a></a></p>
+<p>Read <a></a></p>
+<p>Read <a></a></p>
 <ul>
 <li>重组目录：Java 源/类移到 java、Python 脚本移到 python、SQL 文件移到 sql、说明移到 README.md；保留 lib 和 requirements.txt 在根。</li>
 <li>更新文档命令：示例使用 <code>python python/slice_sql.py</code>、<code>javac -cp "lib/*" java/SliceSql.java</code>、<code>java -cp ".:lib/*:java" SliceSql ...</code>，并注明 Windows 将 classpath 分隔符改为 <code>;</code>（见 README.md)。</li>
@@ -1208,19 +1199,15 @@ at SliceSql.getPkColumns(SliceSql.java:59)
 <p>需要我顺便补一份 Windows 版命令块或再跑一次编译验证路径吗？</p>
 <p>Made changes.</p>
 <p>User: 让输入的表名能识别 schemaname.tablename的形式</p>
-<p>GitHub Copilot: Read [](file:///e%3A/gitee/split_data/java/SliceSql.java)</p>
+<p>GitHub Copilot: Read <a></a></p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <ul>
 <li>支持 schema 形式的表名解析，新增 TableSpec 解析器，Oracle 在有 schema 时走 ALL_CONSTRAINTS/ALL_CONS_COLUMNS 查询主键，PG/GaussDB 直接用 schema.qual 传给 regclass，计数与边界扫描也使用带 schema 的限定名，输出 SQL 同步带上限定名（见 SliceSql.java).</li>
 <li>文档补充 <code>--table</code> 可带 schema 说明（见 README.md)。</li>
@@ -1228,8 +1215,8 @@ at SliceSql.getPkColumns(SliceSql.java:59)
 <p>请重新编译以验证：<code>javac -cp "lib/*" java/SliceSql.java</code>。若需要我代跑 PG/Oracle 含 schema 的示例，告诉我连接串与表名。</p>
 <p>Made changes.</p>
 <p>User: lib目录我移动到java目录下了，你自己用现有的表和连接测吧</p>
-<p>GitHub Copilot: Read [](file:///e%3A/gitee/split_data/java)</p>
-<p>Read [](file:///e%3A/gitee/split_data/java/lib)</p>
+<p>GitHub Copilot: Read <a></a></p>
+<p>Read <a></a></p>
 <p>Ran terminal command: javac -cp "java/lib/*" java/SliceSql.java</p>
 <p>Ran terminal command: java -cp ".;java;java/lib/*" SliceSql --dbtype=pg --url="jdbc:postgresql://192.168.56.131:7456/postgres" --user=ogadmin --password=gaussdb@123 --table=public.t_split_million --slices=4</p>
 <p>Ran terminal command: java -cp ".;java;java/lib/*" SliceSql --dbtype=pg --url="jdbc:postgresql://192.168.56.131:7456/postgres" --user=ogadmin --password=gaussdb@123 --table=t_split_million --slices=4</p>
@@ -1241,16 +1228,14 @@ at SliceSql.getPkColumns(SliceSql.java:59)
 <li>若要 schema 前缀，确保表存在于该 schema 下；刚才用 <code>public.t_split_million</code> 报 relation 不存在，需确认真实 schema 名再传 <code>--table=schema.table</code>。</li>
 </ul>
 <p>User: 把python版本的也改一下</p>
-<p>GitHub Copilot: Read [](file:///e%3A/gitee/split_data/python/slice_sql.py#1-1), lines 1 to 200</p>
-<p>Read [](file:///e%3A/gitee/split_data/python/slice_sql.py#200-200), lines 200 to 307</p>
+<p>GitHub Copilot: Read <a></a>, lines 1 to 200</p>
+<p>Read <a></a>, lines 200 to 307</p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
-<p>Read [](file:///e%3A/gitee/split_data/python/slice_sql.py#1-1), lines 1 to 120</p>
-<p>Read [](file:///e%3A/gitee/split_data/python/slice_sql.py#200-200), lines 200 to 335</p>
+<pre><code></code></pre>
+<p>Read <a></a>, lines 1 to 120</p>
+<p>Read <a></a>, lines 200 to 335</p>
 <p>Ran terminal command: python python/slice_sql.py --dbtype pg --conn "dbname=postgres user=ogadmin password=gaussdb@123 host=192.168.56.131 port=7456" --table ogadmin.t_split_million --slices 4</p>
 <p>Ran terminal command: python python/slice_sql.py --dbtype ora --conn "system/oracle@192.168.56.227:1527/pdb1" --table T_SPLIT_MILLION --slices 4</p>
 <ul>
@@ -1262,17 +1247,16 @@ at SliceSql.getPkColumns(SliceSql.java:59)
 <p>如需调整 slice 数或换 schema/table 名，直接改 <code>--table=schema.table</code> 即可。</p>
 <p>Made changes.</p>
 <p>User: 现在的测试用例，主键字段都是数字，你再构造一个10万行的表，主键三个字段，既有数字也有字符，测一测</p>
-<p>GitHub Copilot: Read [](file:///e%3A/gitee/split_data/python/test)</p>
-<p>Read [](file:///e%3A/gitee/split_data/python/test/seed_million_pg.py)</p>
-<p>Read [](file:///e%3A/gitee/split_data/python/test/seed_million_oracle.py)</p>
-<p>Created [](file:///e%3A/gitee/split_data/python/test/seed_100k_mixed_pg.py)</p>
-<p>Created [](file:///e%3A/gitee/split_data/python/test/seed_100k_mixed_oracle.py)</p>
+<p>GitHub Copilot: Read <a></a></p>
+<p>Read <a></a></p>
+<p>Read <a></a></p>
+<p>Created <a></a></p>
+<p>Created <a></a></p>
 <p>Ran terminal command: python python/test/seed_100k_mixed_pg.py</p>
 <p>Ran terminal command: python python/test/seed_100k_mixed_oracle.py</p>
 <p>Ran terminal command: python python/slice_sql.py --dbtype pg --conn "dbname=postgres user=ogadmin password=gaussdb@123 host=192.168.56.131 port=7456" --table t_split_mixed --slices 4</p>
 <p>Using "Apply Patch"</p>
-<pre><code>
-</code></pre>
+<pre><code></code></pre>
 <p>Ran terminal command: python python/test/seed_100k_mixed_pg.py</p>
 <p>Ran terminal command: python python/slice_sql.py --dbtype pg --conn "dbname=postgres user=ogadmin password=gaussdb@123 host=192.168.56.131 port=7456" --table t_split_mixed --slices 4</p>
 <p>Ran terminal command: python python/slice_sql.py --dbtype ora --conn "system/oracle@192.168.56.227:1527/pdb1" --table T_SPLIT_MIXED --slices 4</p>
@@ -1300,30 +1284,7 @@ deepwiki： <a href="https://deepwiki.com/Dark-Athena/split_data">https://deepwi
 </blockquote>
 <p><img alt="image-pbsj.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-pbsj.png" srcset="../../upload/image-pbsj.png?width=1600 1600w, ../../upload/image-pbsj.png?width=800 800w, ../../upload/image-pbsj.png?width=1200 1200w, ../../upload/image-pbsj.png?width=400 400w"/></p>
 <p>一模一样！</p>
-<table>
-<thead>
-<tr>
-<th>申请号</th>
-<th>法律状态公告日</th>
-<th>中文含义</th>
-<th>英文含义</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>CN202310480018</td>
-<td>20230818</td>
-<td>实质审查的生效</td>
-<td>initiative for examination as to substance</td>
-</tr>
-<tr>
-<td>CN202310480018</td>
-<td>20230801</td>
-<td>发明专利申请公布</td>
-<td>publication</td>
-</tr>
-</tbody>
-</table>
+<table><thead><tr><th>申请号</th><th>法律状态公告日</th><th>中文含义</th><th>英文含义</th></tr></thead><tbody><tr><td>CN202310480018</td><td>20230818</td><td>实质审查的生效</td><td>initiative for examination as to substance</td></tr><tr><td>CN202310480018</td><td>20230801</td><td>发明专利申请公布</td><td>publication</td></tr></tbody></table>
 <p>但考虑到这个专利目前还在审查中，后续不一定通过，保护范围也可能被修改，所以我源码暂且先放着，大不了到时候再关闭仓库</p>
 <blockquote>
 <p>【重要法律提示】 本项目实验性代码的实现思路，可能与尚在审查中的中国专利申请 CN116521708A 存在相似的部分。该专利申请目前未获授权，后续可能被修改或驳回。本代码仅用于个人技术研究交流，请勿用于任何商业目的。使用者需自行关注该专利的法律状态并评估风险。</p>
@@ -1334,6 +1295,10 @@ deepwiki： <a href="https://deepwiki.com/Dark-Athena/split_data">https://deepwi
 <p>火山的这个专利申请被驳回了</p>
 <p><img alt="image-SBlr.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-SBlr.png" srcset="../../upload/image-SBlr.png?width=1600 1600w, ../../upload/image-SBlr.png?width=800 800w, ../../upload/image-SBlr.png?width=1200 1200w, ../../upload/image-SBlr.png?width=400 400w"/></p>
 <p><img alt="image-EKUJ.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-EKUJ.png" srcset="../../upload/image-EKUJ.png?width=1600 1600w, ../../upload/image-EKUJ.png?width=800 800w, ../../upload/image-EKUJ.png?width=1200 1200w, ../../upload/image-EKUJ.png?width=400 400w"/></p>
+<h2 id="20261119更新">20261119更新</h2>
+<p>火山在 20260713 提起复审了，并且被受理了，所以现在专利状态变回了"实质审查的生效"</p>
+<p><img alt="image-KkUb.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-KkUb.png" srcset="../../upload/image-KkUb.png?width=1600 1600w, ../../upload/image-KkUb.png?width=800 800w, ../../upload/image-KkUb.png?width=1200 1200w, ../../upload/image-KkUb.png?width=400 400w"/></p>
+<p><img alt="image-bzPX.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-bzPX.png" srcset="../../upload/image-bzPX.png?width=1600 1600w, ../../upload/image-bzPX.png?width=800 800w, ../../upload/image-bzPX.png?width=1200 1200w, ../../upload/image-bzPX.png?width=400 400w"/></p>
 
 </div>
 </article>

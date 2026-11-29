@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>【GaussDB】金融稳定版ustore匿名块循环膨胀:insert为什么不复用delete掉的空间 - DA-技术分享-静态站</title>
+    <meta name="description" content="【GaussDB】金融稳定版ustore表循环执行匿名块膨胀:insert为什么不复用delete掉的空间 之前我有文章记录了在GaussDB506版本上存在ustore表膨胀的情况，手动执行相同用例在505.2.1SPC0800上没有复现，但是稍微改动下就复现了，但这个版本并没有出现像506版本上">
+    <link rel="alternate" type="application/rss+xml" title="DA-技术分享-静态站 RSS" href="../../rss.xml">
+    <style>
+        :root {
+            --bg: #fff;
+            --text: #1a1a2e;
+            --text-secondary: #666;
+            --accent: #0066cc;
+            --accent-hover: #0052a3;
+            --border: #e5e7eb;
+            --code-bg: #f6f8fa;
+            --header-bg: #f8f9fa;
+            --max-width: 900px;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #1a1a2e;
+                --text: #e0e0e0;
+                --text-secondary: #aaa;
+                --accent: #4da6ff;
+                --accent-hover: #80bfff;
+                --border: #333;
+                --code-bg: #2a2a3e;
+                --header-bg: #16213e;
+            }
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.7;
+            min-height: 100vh;
+        }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { color: var(--accent-hover); text-decoration: underline; }
+        .container { max-width: var(--max-width); margin: 0 auto; padding: 0 20px; }
+        header {
+            background: var(--header-bg);
+            border-bottom: 1px solid var(--border);
+            padding: 16px 0;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        header .container { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+        .site-title { font-size: 1.3em; font-weight: 700; color: var(--text); }
+        .site-title:hover { text-decoration: none; color: var(--text); }
+        nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        nav a {
+            color: var(--text-secondary);
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 0.9em;
+            transition: background 0.2s;
+        }
+        nav a:hover { background: var(--border); color: var(--text); text-decoration: none; }
+        main { padding: 30px 0; min-height: 60vh; }
+        footer {
+            border-top: 1px solid var(--border);
+            padding: 20px 0;
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 0.85em;
+        }
+        footer a { color: var(--text-secondary); }
+        h1 { font-size: 1.8em; margin-bottom: 0.5em; line-height: 1.3; }
+        h2 { font-size: 1.4em; margin: 1.5em 0 0.5em; padding-bottom: 0.3em; border-bottom: 1px solid var(--border); }
+        h3 { font-size: 1.2em; margin: 1.2em 0 0.4em; }
+        pre {
+            background: var(--code-bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 16px;
+            overflow-x: auto;
+            font-size: 0.9em;
+            line-height: 1.5;
+        }
+        code {
+            font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+            font-size: 0.9em;
+        }
+        :not(pre) > code {
+            background: var(--code-bg);
+            padding: 2px 6px;
+            border-radius: 3px;
+        }
+        img { max-width: 100%; height: auto; border-radius: 4px; }
+        table { border-collapse: collapse; width: 100%; margin: 1em 0; }
+        th, td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; }
+        th { background: var(--header-bg); font-weight: 600; }
+        blockquote {
+            border-left: 4px solid var(--accent);
+            padding: 8px 16px;
+            margin: 1em 0;
+            color: var(--text-secondary);
+            background: var(--header-bg);
+        }
+        .tag { display: inline-block; background: var(--code-bg); border: 1px solid var(--border); padding: 2px 10px; border-radius: 12px; font-size: 0.85em; margin: 2px; }
+        .tag:hover { background: var(--border); text-decoration: none; }
+        .meta { color: var(--text-secondary); font-size: 0.9em; margin-bottom: 1em; }
+        .meta span { margin-right: 16px; }
+        .post-list { list-style: none; }
+        .post-list li { padding: 12px 0; border-bottom: 1px solid var(--border); }
+        .post-list .date { color: var(--text-secondary); font-size: 0.85em; min-width: 100px; display: inline-block; }
+        .post-list .title { font-size: 1.05em; }
+        .excerpt { color: var(--text-secondary); font-size: 0.9em; margin-top: 4px; }
+        .category-header { margin: 2em 0 0.5em; font-weight: 600; }
+        .page-header { margin-bottom: 1.5em; }
+        .page-header p { color: var(--text-secondary); margin-top: 0.3em; }
+        .back-link { display: inline-block; margin-bottom: 1em; font-size: 0.9em; }
+        @media (max-width: 768px) {
+            header .container { flex-direction: column; align-items: flex-start; }
+            nav { gap: 4px; }
+            nav a { padding: 3px 6px; font-size: 0.82em; }
+            h1 { font-size: 1.5em; }
+            .post-list .date { display: block; margin-bottom: 2px; }
+        }
+    </style>
+    
+</head>
+<body>
+    <header>
+        <div class="container">
+            <a class="site-title" href="../../">DA-技术分享-静态站</a>
+            <nav>
+                <a href="../../">首页</a>
+                <a href="../">文章归档</a>
+                <a href="../../tags/">标签</a>
+                <a href="../../moments/">记事本</a>
+                <a href="../../online-tools/">在线工具</a>
+                <a href="../../CV/">关于我</a>
+            </nav>
+        </div>
+    </header>
+    <main>
+        <div class="container">
+            
+<a class="back-link" href="../">&larr; 返回文章列表</a>
+<article>
+    <h1>【GaussDB】金融稳定版ustore匿名块循环膨胀:insert为什么不复用delete掉的空间</h1>
+    <div class="meta">
+        
+        <span>2026-11-29</span>
+        
+        <span>1 阅读</span>
+        
+    </div>
+    <div class="post-body">
+        <article class="joe_detail__article animated fadeIn center-img line-numbers">
+<div id="post-inner">
+
+<h1 id="gaussdb金融稳定版ustore表循环执行匿名块膨胀insert为什么不复用delete掉的空间">【GaussDB】金融稳定版ustore表循环执行匿名块膨胀:insert为什么不复用delete掉的空间</h1>
+<blockquote>
+<p>之前我有文章记录了在GaussDB506版本上存在ustore表膨胀的情况，手动执行相同用例在505.2.1SPC0800上没有复现，但是稍微改动下就复现了，但这个版本并没有出现像506版本上一样的idle_in_transaction假阳性特征，意味着成因并不完全一样，但现象和506的表膨胀有点类似，都是不稳定出现，数据量越大越容易出现，PBE更容易出现。因此让AI来分析一下。下面所有内容完全由AI自行测试自行编写，当个知识库用吧。</p>
+</blockquote>
+<h2 id="背景">背景</h2>
+<p>手头一套GaussDB 505.2.1.SPC0800的集中式测试环境，A兼容，默认存储引擎ustore。折腾一个delete+insert循环的用例，表猛猛膨胀。光看size往上涨其实没什么意思，真正想搞明白的是一个问题:每一轮匿名块都把整表delete光了，下一轮insert为什么不去复用那些刚delete出来的空间，非要一页一页往外扩?</p>
+<blockquote>
+<p>kylin v10 sp3 arm64<br/>
+GaussDB 505.2.1.SPC0800 集中式 A兼容<br/>
+默认存储引擎ustore</p>
+</blockquote>
+<p>用例很简单。源表t_c_test灌10000行,单行c4填到2000字节，目标表t_d_test照抄一份再加个主键。然后用JDBC PBE模式反复执行一个匿名块:整表delete，把源表全量insert进来，commit。每轮都成功，没报过错。</p>
+<pre><code class="language-sql">-- init data
+drop table if exists t_c_test;
+drop table if exists t_d_test;
+create table t_c_test(id int,c1 varchar2(20),c2 varchar2(20),c3 varchar2(20),c4 varchar2(2048));
+insert into t_c_test select id,'abcdefg','abcdefg','abcdefg',rpad('a',2000,'abcdefg') from generate_series(1,10000) id;
+create table t_d_test as select * from t_c_test;
+alter table t_d_test add primary key(id);
+
+-- the anonymous block, executed repeatedly via JDBC PBE
+begin
+delete t_d_test where 1=1;
+insert into t_d_test select * from t_c_test where 1=1;
+commit;
+end;
+</code></pre>
+<h2 id="现象pbe比simple膨胀得久">现象:PBE比simple膨胀得久</h2>
+<p>先放三组40轮的实测，单行2000字节、10000行，同一台机器连着跑。一组PBE匿名块，一组PBE匿名块commit后加txid_current()，一组simple模式。挑几个轮次贴出来:</p>
+<pre><code>== PBE baseline (suffix b40) ==
+initsize:966656
+loop  1 size:  1933312 delta:  966656
+loop 10 size: 10436608 delta:  925696
+loop 20 size: 19677184 delta:  925696
+loop 30 size: 28958720 delta:  933888
+loop 35 size: 33587200 delta:  933888
+loop 40 size: 37289984 delta:       0
+
+== PBE + txid_current() (suffix x40) ==
+initsize:966656
+loop  1 size:  1933312 delta:  966656
+loop 10 size: 10436608 delta:  925696
+loop 20 size: 19677184 delta:  925696
+loop 30 size: 28966912 delta:  942080
+loop 35 size: 33595392 delta:  925696
+loop 40 size: 38223872 delta:  925696
+
+== simple mode (suffix s40) ==
+initsize:966656
+loop  1 size:  1933312 delta:  966656
+loop 10 size: 10436608 delta:  925696
+loop 20 size: 19677184 delta:  925696
+loop 30 size: 27107328 delta:       0
+loop 35 size: 27107328 delta:       0
+loop 40 size: 27107328 delta:       0
+</code></pre>
+<p>可以看到,三组前20轮几乎一模一样，每轮固定涨个九十几万字节，delete的空间完全不复用。区别全在后半段什么时候开始收拢:simple模式第30轮就停了,卡在27107328;PBE那组撑到第40轮才停，37289984;加了txid_current()的那组反而40轮一路膨胀到底，38223872，压根没收。</p>
+<p>也就是说，膨胀这件事PBE匿名块比simple更容易拖得久、垒得更高，这个差异是稳的。但是txid_current()是不是解药?这一组里它一点忙没帮上，甚至比不加还略大。我前后跑了不下十组，txid有时能让表早点收拢,有时完全没用，收拢的轮次乱跳。所以至少在这版本上，它不是一个确定性的开关，不能拿它当根因，这点后面单独说。复现用的java用例附在文末，有兴趣的自己跑跑看。</p>
+<h2 id="先排除死元组被钉住">先排除死元组被钉住</h2>
+<p>直觉告诉我,空间不复用多半是死元组被哪个长事务的horizon钉住了，清不掉自然没法复用。然后查了下循环期间的全局horizon:</p>
+<pre><code class="language-sql">select txid_current() as curxid, gs_txid_oldestxmin() as horizon;
+</code></pre>
+<p>horizon一直在推进，lag也就十几个xid，根本没停。再零停顿读了一下快照ring，直接从/proc/pid/mem掏，不attach进程，免得卡住整个实例触发CM failover:</p>
+<pre><code>pid 151529 base 0xaaab3d180000
+ringbase 0xfffd7c5a3000 cur 0xfffd7c5a4c00 next 0xfffd7c5a4c80 proc_count 27
+CURRENT slot idx=56 xmin=2309451 xmax=2309451 localxmin=2309450
+NEXT    slot idx=57 xmin=2309362 xmax=2309363 localxmin=2309360
+ref_bitmap_union 0x0
+</code></pre>
+<p>ref_bitmap_union是0x0，执行瞬间proc段也没有哪个后端长持着xmin。UNDO那边也干净,循环期间高频采gs_stat_undo:</p>
+<pre><code>curxid|horizon|recycle_xid|undo_kb|maxchain|totchain
+2308982|2308973|2308973|31|0|0
+2308991|2308975|2308973|36|0|0
+2309005|2308988|2308975|42|0|0
+2309017|2309000|2309000|37|0|0
+</code></pre>
+<p>global_recycle_xid紧跟horizon，curr_used_undo_size才三四十KB，max_undo_chain_len和total全是0。没有哪个快照在钉着这些死元组，全局水位照常往前走，UNDO回收也跟着走。</p>
+<p>所以"膨胀=死元组被钉住"这个直觉,在这版本上是错的。死元组是能清的，问题不在清不掉，而在insert为什么压根不去复用。查到这里就得换思路，奔着页本身去了。</p>
+<h2 id="关键一刀把页拆开看">关键一刀:把页拆开看</h2>
+<p>ustore的页能不能被insert复用，得看页头那个prune提示。直接拿gs_parse_page_bypath把页拆出来，膨胀表和收拢表各挑几页对比。先看膨胀表x40(就是上面加了txid还一路膨胀那组)的一个旧页，block 50:</p>
+<pre><code class="language-sql">select gs_parse_page_bypath(pg_relation_filepath('hl_bloat.t_d_testx40'), 50, 'uheap', true);
+</code></pre>
+<p>解析出来的页头长这样:</p>
+<pre><code>Page information of block 50/50
+	pd_lower: 500, non-empty, len 2, offset 12.
+	pd_upper: 1222, old page, len 2, offset 14.
+	potential_freespace: 7692, len 2, offset 20.
+	td_count: 4, len 2, offset 22.
+	pd_prune_xid: 0, len 8, offset 24.
+	pd_xid_base: 2309994, len 8, offset 32.
+</code></pre>
+<p>这一页85个元组全是UHEAP_DELETED，potential_freespace高达7692字节,几乎一整页都是可回收的死元组。但是pd_prune_xid是0。再看它最新的那个insert页，block 4665:</p>
+<pre><code>	pd_lower: 224, non-empty, len 2, offset 12.
+	pd_upper: 6880, old page, len 2, offset 14.
+	potential_freespace: 6656, len 2, offset 20.
+	pd_prune_xid: 0, len 8, offset 24.
+	pd_xid_base: 2310076, len 8, offset 32.
+</code></pre>
+<p>17个活元组，pd_prune_xid还是0。然后看收拢表s40(simple那组)最新的活跃页，block 3308:</p>
+<pre><code>	pd_lower: 2092, non-empty, len 2, offset 12.
+	pd_upper: 2780, old page, len 2, offset 14.
+	potential_freespace: 3804, len 2, offset 20.
+	pd_prune_xid: 2310129, len 8, offset 24.
+	pd_xid_base: 2310112, len 8, offset 32.
+</code></pre>
+<p>67个活元组加38个死元组混在一起，pd_prune_xid是2310129，非0。</p>
+<p>差别一下就出来了。pd_prune_xid是页头的prune提示，记录这页上最早那个可能需要清理的事务xid。insert往一页里塞数据前会看这个提示，判断要不要先prune一把、把死元组摘掉腾地方。提示是0，insert就认为这页没什么可清的，直接跳过prune;可这页明明躺着85个死元组、7692字节的潜在空闲。提示对不上实际，insert就不去复用，转头扩展新页。收拢表那边提示是非0的，prune正常触发，死元组被摘掉,活死混在一页里,空间就这么复用上了。</p>
+<p>所以膨胀的根子不在horizon，不在UNDO，在页头这个prune提示没被正确设置。整页死元组明明能回收，提示却是0，insert被它骗过去，一轮一轮往外扩。单行数据越大，每轮死元组体积越大，这个自循环就越猛。</p>
+<h2 id="为什么匿名块会把prune提示落成0">为什么匿名块会把prune提示落成0</h2>
+<p>提示为什么是0，我推测跟PBE路径下匿名块内部commit的收尾方式有关。匿名块里那句commit是事务内部提交,跟外部语句正常结束走的不是一条路。nm出来这版本是有finish_xact_command和proc_array_end_transaction这两个收尾函数的:</p>
+<pre><code class="language-bash">nm $GAUSSHOME/bin/gaussdb | c++filt | grep -iE 'finish_xact_command|proc_array_end_transaction'
+</code></pre>
+<pre><code>0000000001ffcfa8 T finish_xact_command()
+0000000002b3dc00 T proc_array_end_transaction(ProcContext*, unsigned long, bool)
+</code></pre>
+<p>我的推断是:自动提交模式下以PBE执行带内部commit的匿名块，内部commit把顶层xid清零之后，内核可能认为这条语句没有事务操作，走了延迟清理的路子，跳过了正常的事务收尾，页的prune提示就这么没被刷上去,留在0。simple模式每条语句有独立的事务生命周期，commit完正常收尾，提示就设上了。这能解释为什么simple比PBE更容易收拢。</p>
+<p>但是这条我只是推断，没在505上反汇编证实具体哪一步漏了提示。页级证据是实的,内核路径是猜的，两者得分开看。txid_current()的作用也顺着这个思路理解:它强制分配一个新的顶层xid，逼着会话走一次正常的事务结束，有可能把prune提示刷上去。可它什么时候灵什么时候不灵,跟后台prune、FSM更新、快照刷新的时序搅在一起，就成了概率性的，不是稳定开关。</p>
+<h2 id="txid_current到底有没有用">txid_current()到底有没有用</h2>
+<p>专门说下这个，因为很容易把它当成银弹。我试过的对照里，commit后块内perform txid_current()，有的组确实早早就收拢了，有的组(比如上面x40)40轮到底都没收。perform 1、pg_sleep这种不分配顶层xid的，基本帮不上忙。</p>
+<p>所以它的特异性在于"分配新顶层xid"这个动作,而不是"commit后多执行一条SQL"。但是有这个动作不等于一定收拢，收敛本身是概率性的，同一组条件重跑收拢轮次乱跳。我猜跟autoanalyze(naptime 60s)更新统计后使缓存计划失效、快照刷新有关，某轮insert终于回访旧页触发prune就收拢了，但是这个我没精确证实,有次中途强制ANALYZE，收拢已经先发生了。原因不明,先记着吧。</p>
+<p>换句话说，txid_current()是个有用的探针，它把方向指向了事务收尾和prune提示，但它不是这版本上的确定性修复。别照着抄一行就当问题解决了。</p>
+<h2 id="怎么判断库里哪些表膨胀了">怎么判断库里哪些表膨胀了</h2>
+<p>前面拆页是看为什么膨胀。真要运维，先得回答两个问题:库里这么多表，哪些膨胀了?超大表几百GB，难道每张都扫一遍活行?那肯定不行。所以分两层，先拿统计廉价筛查圈出嫌疑表，再对这几张精确确认。</p>
+<p>第一层，库级筛查，不扫表。靠pg_class的reltuples和pg_stats的avg_width估活数据足迹，跟物理大小一比:</p>
+<pre><code class="language-sql">-- cheap database-wide bloat screen, no table scan, from planner stats
+-- bloat_ratio ~ 1 compact; &gt; 2 flagged. confirm flagged tables with the scan below.
+SELECT n.nspname AS schema, c.relname AS table,
+       pg_relation_size(c.oid)                                   AS heap_bytes,
+       c.reltuples::bigint                                       AS est_rows,
+       s.sum_width                                               AS avg_row_w,
+       round(pg_relation_size(c.oid)::numeric
+             / nullif(c.reltuples * (s.sum_width + 24), 0), 2)   AS bloat_ratio
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+JOIN (SELECT schemaname, tablename, sum(avg_width) AS sum_width
+      FROM pg_stats GROUP BY schemaname, tablename) s
+  ON s.schemaname = n.nspname AND s.tablename = c.relname
+WHERE c.relkind = 'r'
+  AND c.reltuples &gt; 0
+  AND pg_relation_size(c.oid) &gt; 2 * c.reltuples * (s.sum_width + 24)
+ORDER BY heap_bytes DESC;
+</code></pre>
+<p>hl_bloat这个schema下筛出来，膨胀表全在前面，紧凑表一个没有:</p>
+<pre><code> schema  |     table     | heap_bytes | est_rows | avg_row_w | bloat_ratio
+---------+---------------+------------+----------+-----------+-------------
+ hl_bloat | t_d_testx40   |   38223872 |    10000 |        70 |       40.66
+ hl_bloat | t_d_tests40   |   27107328 |    10000 |        70 |       28.84
+ hl_bloat | t_c_test_g    |     688128 |    10000 |        36 |        1.15
+ hl_bloat | t_c_testx40   |     966656 |    10000 |        70 |        1.03
+ hl_bloat | t_c_test_s1   |     581632 |    10000 |        36 |        0.97
+</code></pre>
+<p>(后三行是紧凑源表，没过阈值，列在这只是为了对比比值。)膨胀表40倍、28倍，紧凑表贴着1，阈值2一刀切得干干净净。</p>
+<p>这里有个我一开始也没料到的点:这版本pg_stats的avg_width是<strong>落盘宽度</strong>，不是逻辑宽度。单行c4逻辑上2000字节，avg_width实测才42，因为ustore压缩了，ANALYZE是按压缩后的存储宽度统计的。所以reltuples乘sum(avg_width)估出来的就是压缩感知的活数据足迹，天然绕开了"拿逻辑行宽估会把正常压缩表判成膨胀"这个坑。那个+24是元组头加行指针的开销常数，估的，目的是让窄行表(比如纯int列)的紧凑比值也归到1附近，不然光一个int列avg_width才4，算上头开销物理每行二十几字节，不减去开销会误报。加了24之后，宽行窄行紧凑表都在1上下，膨胀表几十倍，分离得很开。</p>
+<p>第二层，精确确认，只扫筛出来的那几张。筛查吃的是统计，reltuples和avg_width都是ANALYZE异步更新的，长运行环境里可能滞后，所以筛查圈出来的嫌疑表，挑业务低峰拿活行扫描复核一下:</p>
+<pre><code class="language-sql">-- precise confirmation: scan live rows only, run on flagged tables at off-peak
+SELECT pg_relation_size('hl_bloat.t_d_testx40')              AS heap_bytes,
+       sum(pg_column_size(t.*))                              AS live_bytes,
+       round(pg_relation_size('hl_bloat.t_d_testx40')::numeric
+             / nullif(sum(pg_column_size(t.*)), 0), 1)       AS bloat_ratio
+FROM hl_bloat.t_d_testx40 t;
+</code></pre>
+<pre><code> heap_bytes | live_bytes | bloat_ratio
+------------+------------+-------------
+   38223872 |     941962 |        40.6
+</code></pre>
+<p>pg_column_size给的是压缩后落盘大小，sum起来就是真正的活数据足迹，不依赖统计新鲜度。x40扫出来40.6，跟筛查估的40.66几乎一样，s40扫出来28.8对筛查28.84，两层对得上。几百GB的大表也就扫这几张嫌疑表，不是全库扫，代价可控。</p>
+<p>两个坑顺带说死。一个是别拿relpages当活数据量，这版本relpages跟着物理高水位走，实测x40的relpages是4666正好等于物理页数，膨胀了它也跟着涨，判不出膨胀。另一个是没ANALYZE过的表reltuples是-1或者0、pg_stats里也没行，筛查会直接漏掉它，先ANALYZE再筛。确认膨胀之后，再拿前面的gs_parse_page_bypath拆页看pd_prune_xid，就知道是prune提示没设上导致insert不复用，还是真被horizon钉住了。</p>
+<h2 id="总结">总结</h2>
+<p>这版本ustore匿名块循环膨胀,先别套PG那套horizon钉死的直觉，几个实测结论摆这:</p>
+<ul>
+<li>死元组根本没被钉住，horizon照常推进、快照ring的ref_bitmap_union是0x0、UNDO回收水位紧跟horizon，问题不在清不掉</li>
+<li>insert不复用delete空间的根子在页头prune提示pd_prune_xid:膨胀表整页85个死元组、potential_freespace 7692，提示却是0，insert判无需清理跳过prune，只能扩新页;收拢表活跃页提示非0，prune正常复用</li>
+<li>PBE匿名块比simple膨胀更久更大，这个差异稳;txid_current()是概率性探针不是确定开关,有时灵有时不灵</li>
+<li>内核路径(PBE内部commit延迟清理漏刷prune提示)是推断，页级证据是实测，没反汇编证实前别当定论</li>
+<li>判膨胀分两层:先pg_class.reltuples×(pg_stats.sum(avg_width)+24)比pg_relation_size廉价筛查全库(不扫表，这版本avg_width是落盘宽，压缩安全)，再对筛出的表扫sum(pg_column_size)精确确认;膨胀表40倍、紧凑表≈1;别拿relpages(跟物理高水位走)或逻辑行宽(ustore压缩)去估</li>
+</ul>
+<p>其实。。。到底什么条件下收敛能稳定下来，prune提示具体在哪一步被漏掉，换个驱动或者换个内核版本是不是真有决定性影响，我这还没搞透，抛给感兴趣的人去试试了。欢迎大家来讨论或拍砖。</p>
+<p>注:本篇文章纯属个人研究的一些记录,其中如有疏漏，请联系本人改正，感谢。</p>
+<h2 id="附复现用例">附:复现用例</h2>
+<p>java用例，依赖当前目录放一个gaussdbjdbc.jar，连接参数按需改。preferQueryMode=extended加prepareThreshold=1强制走服务端命名预编译，也就是真PBE复用。-txid开关在commit后块内加perform txid_current()，-simple切simple模式,方便做对照。</p>
+<pre><code class="language-java">import java.sql.*;
+import java.util.Properties;
+
+public class BloatPBE {
+    public static void main(String[] args) throws Exception {
+        int loops = 40, rows = 10000, width = 2000;
+        boolean txid = false, simple = false;
+        String sfx = "b1";
+        for (int i = 0; i &lt; args.length; i++) {
+            if (args[i].equals("-loops")) loops = Integer.parseInt(args[++i]);
+            else if (args[i].equals("-rows")) rows = Integer.parseInt(args[++i]);
+            else if (args[i].equals("-width")) width = Integer.parseInt(args[++i]);
+            else if (args[i].equals("-txid")) txid = true;
+            else if (args[i].equals("-simple")) simple = true;
+            else if (args[i].equals("-suffix")) sfx = args[++i];
+        }
+        String url = "jdbc:gaussdb://127.0.0.1:8000/postgres?preferQueryMode="
+                + (simple ? "simple" : "extended")
+                + "&amp;prepareThreshold=1&amp;loggerLevel=OFF&amp;autosave=never";
+        Properties p = new Properties();
+        p.setProperty("user", "hl_bloat");
+        p.setProperty("password", "Bloat@2026");
+        Connection c = DriverManager.getConnection(url, p);
+        c.setAutoCommit(true);
+        Statement s = c.createStatement();
+        String src = "t_c_test" + sfx, tbl = "t_d_test" + sfx;
+        s.execute("drop table if exists " + src);
+        s.execute("drop table if exists " + tbl);
+        s.execute("create table " + src + "(id int,c1 varchar2(20),c2 varchar2(20),c3 varchar2(20),c4 varchar2(2048))");
+        s.execute("insert into " + src + " select id,'abcdefg','abcdefg','abcdefg',rpad('a'," + width + ",'abcdefg') from generate_series(1," + rows + ") id");
+        s.execute("create table " + tbl + " as select * from " + src);
+        s.execute("alter table " + tbl + " add primary key(id)");
+        String body = "begin delete " + tbl + " where 1=1; insert into " + tbl
+                + " select * from " + src + " where 1=1; commit; "
+                + (txid ? "perform txid_current(); " : "") + "end;";
+        PreparedStatement ps = simple ? null : c.prepareStatement(body);
+        System.out.println("initsize:" + size(s, tbl));
+        long last = size(s, tbl);
+        for (int i = 1; i &lt;= loops; i++) {
+            if (simple) s.execute(body); else ps.execute();
+            long cur = size(s, tbl);
+            System.out.printf("loop %2d size:%9d delta:%8d%n", i, cur, cur - last);
+            last = cur;
+        }
+        if (ps != null) ps.close();
+        s.close(); c.close();
+    }
+    static long size(Statement s, String t) throws SQLException {
+        ResultSet r = s.executeQuery("select pg_relation_size('" + t + "')");
+        r.next(); long v = r.getLong(1); r.close(); return v;
+    }
+}
+</code></pre>
+<pre><code class="language-bash">javac -cp gaussdbjdbc.jar BloatPBE.java
+java -cp .:gaussdbjdbc.jar BloatPBE -loops 40 -suffix b40
+java -cp .:gaussdbjdbc.jar BloatPBE -loops 40 -suffix x40 -txid
+java -cp .:gaussdbjdbc.jar BloatPBE -loops 40 -suffix s40 -simple
+</code></pre>
+<p>拆页看prune提示就用gs_parse_page_bypath，第一个参数是pg_relation_filepath拿到的相对路径,第二个是块号，第三个写uheap，第四个true。返回的是解析文件落在gs_log的dump目录下，grep页头的pd_prune_xid和potential_freespace，再数一下UHEAP_DELETED的个数，膨胀页和收拢页一对比就清楚了。</p>
+
+</div>
+</article>
+    </div>
+    
+    <div style="margin-top: 2em;">
+        
+        <a class="tag" href="../../tags/gaussdb/">gaussdb</a>
+        
+    </div>
+    
+</article>
+<div style="margin-top: 3em; display: flex; justify-content: space-between;">
+    
+    <span></span>
+    
+    
+    <a href="../gaussdb-tpops-add-host-hostkey-changed-error/">【GaussDB】排查TPOPS添加主机报错"Hostkey has been changed"的问题 &rarr;</a>
+    
+</div>
+
+        </div>
+    </main>
+    <footer>
+        <div class="container">
+            <p>&copy; 2021-2026 DA-技术分享-静态站 &middot; Powered by <a href="https://halo.run" target="_blank">Halo</a> &middot; Static Mirror</p>
+            <p>湘ICP备2021015376号</p>
+        </div>
+    </footer>
+</body>
+</html>

@@ -5,6 +5,21 @@
     <priority>1.0</priority>
   </url>
   <url>
+    <loc>https://www.darkathena.top/archives/gaussdb-tpops-add-host-hostkey-changed-error</loc>
+    <lastmod>2026-11-29</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.darkathena.top/archives/gaussdb-tpops-node-power-off-success-but-node-not-shutdown</loc>
+    <lastmod>2026-11-29</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.darkathena.top/archives/gaussdb-505-2-1-spc0800-ustore-plsql-table-bloat</loc>
+    <lastmod>2026-11-29</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://www.darkathena.top/archives/yashandb-oracle-autonomous-transaction-commit-flush</loc>
     <lastmod>2026-11-17</lastmod>
     <priority>0.8</priority>
@@ -326,7 +341,7 @@
   </url>
   <url>
     <loc>https://www.darkathena.top/archives/Efficient-Data-Slicing-for-Large-Tables-WHERE-Condition-Algorithm-Without-Sorting</loc>
-    <lastmod>2026-05-08</lastmod>
+    <lastmod>2026-11-19</lastmod>
     <priority>0.8</priority>
   </url>
   <url>

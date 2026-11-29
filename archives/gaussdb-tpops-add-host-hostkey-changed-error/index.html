@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>【GaussDB】排查TPOPS添加主机报错"Hostkey has been changed"的问题 - DA-技术分享-静态站</title>
+    <meta name="description" content="【GaussDB】排查TPOPS添加主机报错"Hostkey has been changed"的问题 背景 近期有项目在TPOPS（26.861.0）上添加主机，遇到"Hostkey has been changed"这个报错。 [2026-11-27 18:25:12.446][ERROR][g">
+    <link rel="alternate" type="application/rss+xml" title="DA-技术分享-静态站 RSS" href="../../rss.xml">
+    <style>
+        :root {
+            --bg: #fff;
+            --text: #1a1a2e;
+            --text-secondary: #666;
+            --accent: #0066cc;
+            --accent-hover: #0052a3;
+            --border: #e5e7eb;
+            --code-bg: #f6f8fa;
+            --header-bg: #f8f9fa;
+            --max-width: 900px;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #1a1a2e;
+                --text: #e0e0e0;
+                --text-secondary: #aaa;
+                --accent: #4da6ff;
+                --accent-hover: #80bfff;
+                --border: #333;
+                --code-bg: #2a2a3e;
+                --header-bg: #16213e;
+            }
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.7;
+            min-height: 100vh;
+        }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { color: var(--accent-hover); text-decoration: underline; }
+        .container { max-width: var(--max-width); margin: 0 auto; padding: 0 20px; }
+        header {
+            background: var(--header-bg);
+            border-bottom: 1px solid var(--border);
+            padding: 16px 0;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        header .container { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+        .site-title { font-size: 1.3em; font-weight: 700; color: var(--text); }
+        .site-title:hover { text-decoration: none; color: var(--text); }
+        nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        nav a {
+            color: var(--text-secondary);
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 0.9em;
+            transition: background 0.2s;
+        }
+        nav a:hover { background: var(--border); color: var(--text); text-decoration: none; }
+        main { padding: 30px 0; min-height: 60vh; }
+        footer {
+            border-top: 1px solid var(--border);
+            padding: 20px 0;
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 0.85em;
+        }
+        footer a { color: var(--text-secondary); }
+        h1 { font-size: 1.8em; margin-bottom: 0.5em; line-height: 1.3; }
+        h2 { font-size: 1.4em; margin: 1.5em 0 0.5em; padding-bottom: 0.3em; border-bottom: 1px solid var(--border); }
+        h3 { font-size: 1.2em; margin: 1.2em 0 0.4em; }
+        pre {
+            background: var(--code-bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 16px;
+            overflow-x: auto;
+            font-size: 0.9em;
+            line-height: 1.5;
+        }
+        code {
+            font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+            font-size: 0.9em;
+        }
+        :not(pre) > code {
+            background: var(--code-bg);
+            padding: 2px 6px;
+            border-radius: 3px;
+        }
+        img { max-width: 100%; height: auto; border-radius: 4px; }
+        table { border-collapse: collapse; width: 100%; margin: 1em 0; }
+        th, td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; }
+        th { background: var(--header-bg); font-weight: 600; }
+        blockquote {
+            border-left: 4px solid var(--accent);
+            padding: 8px 16px;
+            margin: 1em 0;
+            color: var(--text-secondary);
+            background: var(--header-bg);
+        }
+        .tag { display: inline-block; background: var(--code-bg); border: 1px solid var(--border); padding: 2px 10px; border-radius: 12px; font-size: 0.85em; margin: 2px; }
+        .tag:hover { background: var(--border); text-decoration: none; }
+        .meta { color: var(--text-secondary); font-size: 0.9em; margin-bottom: 1em; }
+        .meta span { margin-right: 16px; }
+        .post-list { list-style: none; }
+        .post-list li { padding: 12px 0; border-bottom: 1px solid var(--border); }
+        .post-list .date { color: var(--text-secondary); font-size: 0.85em; min-width: 100px; display: inline-block; }
+        .post-list .title { font-size: 1.05em; }
+        .excerpt { color: var(--text-secondary); font-size: 0.9em; margin-top: 4px; }
+        .category-header { margin: 2em 0 0.5em; font-weight: 600; }
+        .page-header { margin-bottom: 1.5em; }
+        .page-header p { color: var(--text-secondary); margin-top: 0.3em; }
+        .back-link { display: inline-block; margin-bottom: 1em; font-size: 0.9em; }
+        @media (max-width: 768px) {
+            header .container { flex-direction: column; align-items: flex-start; }
+            nav { gap: 4px; }
+            nav a { padding: 3px 6px; font-size: 0.82em; }
+            h1 { font-size: 1.5em; }
+            .post-list .date { display: block; margin-bottom: 2px; }
+        }
+    </style>
+    
+</head>
+<body>
+    <header>
+        <div class="container">
+            <a class="site-title" href="../../">DA-技术分享-静态站</a>
+            <nav>
+                <a href="../../">首页</a>
+                <a href="../">文章归档</a>
+                <a href="../../tags/">标签</a>
+                <a href="../../moments/">记事本</a>
+                <a href="../../online-tools/">在线工具</a>
+                <a href="../../CV/">关于我</a>
+            </nav>
+        </div>
+    </header>
+    <main>
+        <div class="container">
+            
+<a class="back-link" href="../">&larr; 返回文章列表</a>
+<article>
+    <h1>【GaussDB】排查TPOPS添加主机报错"Hostkey has been changed"的问题</h1>
+    <div class="meta">
+        
+        <span>2026-11-29</span>
+        
+        <span>1 阅读</span>
+        
+    </div>
+    <div class="post-body">
+        <article class="joe_detail__article animated fadeIn center-img line-numbers">
+<div id="post-inner">
+
+<h1 id="gaussdb排查tpops添加主机报错hostkey-has-been-changed的问题">【GaussDB】排查TPOPS添加主机报错"Hostkey has been changed"的问题</h1>
+<h2 id="背景">背景</h2>
+<p>近期有项目在TPOPS（26.861.0）上添加主机，遇到"Hostkey has been changed"这个报错。</p>
+<pre><code>[2026-11-27 18:25:12.446][ERROR][gaussdb][pool-39-thread-172]
+[com.huawei.hwclouds.nebula.universal.tool.ssh.SSHSessionFactory.create(SSHSessionFactory.java:40)]
+[18c10810-bb3d-4269-4193-abb7fe1571aa][][ssh client login has some error.]
+
+com.huawei.hwclouds.dbss.common.exception.V2.DBSExceptionV2: Hostkey has been changed: [xxx.xxx.xxx.xxx]:22
+        at com.huawei.hwclouds.dbss.common.exception.V2.DBSExceptionV2.from(DBSExceptionV2.java:45)
+        at com.huawei.hwclouds.dbss.common.exception.V2.DBSExceptionV2.from(DBSExceptionV2.java:57)
+        at com.huawei.hwclouds.nebula.universal.tool.ssh.SSHClient.processJschException(SSHClient.java:597)
+        at com.huawei.hwclouds.nebula.universal.tool.ssh.SSHClient.login(SSHClient.java:201)
+        at com.huawei.hwclouds.nebula.universal.tool.ssh.SSHSessionFactory.create(SSHSessionFactory.java:37)
+        at com.huawei.hwclouds.nebula.universal.tool.ssh.SSHSessionFactory.create(SSHSessionFactory.java:14)
+        at com.huawei.hwclouds.nebula.universal.tool.ssh.SSHClientPool.getClient(SSHClientPool.java:47)
+        at com.huawei.hwclouds.nebula.hcs.feature.hosttools.wfs.task.NebulaBuildSSHSessionTask.perform(NebulaBuildSSHSessionTask.java)
+</code></pre>
+<p>回忆了下，似乎不是第一次遇到，翻了下历史博客和MES案例，没找到，于是找了下历史的工作记录，果然找到了</p>
+<blockquote>
+<p>20260206 分析类生产环境一台GaussDB主机重装后，tpops 25.1.30.10无法添加的问题（报错 HOSTKEY HAS BEEN CHANGED ，文档搜不到，在tpops元库里全库搜索主机ip，找到dbs_known_host表里存在记录，删除即可）</p>
+</blockquote>
+<p>当时似乎没给华为反馈。</p>
+<p>这次遇到相同报错，起因也类似，是在tpops平台删除主机后，主机作为虚拟机进行了移动，然后重新添加，指纹发生了变化，ssh失败，导致主机添加失败。</p>
+<p>其实就这么几句话，问题原因就这么说清楚了，但是我还是想说下第一次排查这个问题的经过。</p>
+<h2 id="分析">分析</h2>
+<p>首先熟悉ssh连接的人，应该知道"Hostkey has been changed"这个表示什么含义，出现这个需要满足两个前提条件</p>
+<ol>
+<li>A对B发起过ssh连接，并接受了指纹保存</li>
+<li>B的指纹由于某种原因发生了变化，A重新对B发起ssh连接</li>
+</ol>
+<p>此时A无法连接到B，并且提示 B的 "Hostkey has been changed"。<br/>
+该问题的常规处理方式就是，在A的 <code>.ssh/known_hosts</code>文件里，删除B的那条记录，然后重连即可。</p>
+<p>然而，当时在TPOPS的known_hosts里，并未发现添加报错的主机IP。</p>
+<p>而且，这个是走java进行的ssh连接，hostkey不一定在操作系统上，可能在tpops的元库里。</p>
+<p>于是，我写了个匿名块，对tpops的元库,使用添加报错的主机ip做了个全库搜索</p>
+<pre><code class="language-sql">declare
+x int;
+v_sql text;
+begin
+for rec in (select relname,n.nspname from pg_class c,pg_namespace n where c.relkind='r' and relnamespace=n.oid and nspowner&lt;&gt;'10') loop
+v_sql:='select count(1) from '||rec.nspname||'.'||rec.relname||' t where t::text ilike ''%192.168.163.213%'' ';
+execute v_sql into x;
+if x&gt;0 then
+raise notice '%,%,%',rec.relname,x,v_sql;
+end if;
+end loop;
+end;
+</code></pre>
+<p>返回了下面4个表包含这个ip</p>
+<pre><code class="language-sql">NOTICE:  dbs_nic,3,select count(1) from core.dbs_nic t where t::text ilike '%192.168.163.213%'
+NOTICE:  dbs_endpoint,1,select count(1) from core.dbs_endpoint t where t::text ilike '%192.168.163.213%'
+NOTICE:  dbs_known_host,1,select count(1) from core.dbs_known_host t where t::text ilike '%192.168.163.213%'
+NOTICE:  dbs_host_static_info,3,select count(1) from core.dbs_host_static_info t where t::text ilike '%192.168.163.213%'
+</code></pre>
+<p>从表名，一眼就能看出<code>dbs_known_host</code>这个表相当可疑。</p>
+<pre><code>core=&gt; select * from dbs_known_host where ip='192.168.163.213';
+-[ RECORD 1 ]+---------------------------------------------------------------------
+id           | 069f92e6-8ea1-4fdd-a545-fe747485c4f3
+ip           | 192.168.163.213
+created_at   | 2026-02-06 08:16:46.874
+updated_at   | 2026-02-06 08:16:46.874
+algorithms   | ssh-ed25519
+fingerprint  | *********************************
+extend_field |
+port         | 22
+</code></pre>
+<p>果然在这里存了主机指纹，而这台机在tpops平台页面上是已经找不到了的，也没有状态标记，主机从平台删了后，这里还留着，导致了下次添加主机时，又用了这个指纹去连接。也就是说，tpops平台要么在删除主机的时候删除这条记录，要么就在添加主机的时候，把这里的指纹给更新掉。然而这两种处理方式，tpops平台都没有做到。</p>
+<h2 id="临时解决方案">临时解决方案</h2>
+<p><strong>1. 手动清理残留记录再重新添加</strong>（在TPOPS管理库 <code>core</code> 执行，用户 <code>core</code>）</p>
+<pre><code class="language-sql">-- 确认残留记录并留存 algorithms / fingerprint
+select ip, port, algorithms, fingerprint, created_at, updated_at
+from dbs_known_host
+where ip = 'xxx.xxx.xxx.xxx' and port = 22;
+
+-- 删除残留记录
+delete from dbs_known_host
+where ip = 'xxx.xxx.xxx.xxx' and port = 22;
+
+-- 确认清理结果
+select count(*) from dbs_known_host where ip = 'xxx.xxx.xxx.xxx';
+</code></pre>
+<p>在平台重新执行"添加主机"。首次连接查不到记录，将直接信任并写入新记录，不再触发校验失败。</p>
+<p>验证：</p>
+<pre><code class="language-sql">-- 应出现一条新记录，algorithms / fingerprint 为新主机值，created_at 为本次操作时间
+select ip, port, algorithms, left(fingerprint, 40) as key_head, created_at, updated_at
+from dbs_known_host
+where 'xxx.xxx.xxx.xxx' and port = 22;
+</code></pre>
+<pre><code class="language-text">日志确认：
+  "start to login host, hostIP is xxx.xxx.xxx.xxx ..." → "login host success."
+  不再出现 "add ssh session to pool has some error."
+</code></pre>
+<p><strong>2. 备选方案1</strong> （这个方法是同事发现的）<br/>
+在添加主机失败后，在主机列表操作重置主机，再删除主机，重新添加。</p>
+<p><strong>3. 备选方案2（不推荐）</strong><br/>
+手动获取该机器最新的指纹，更新到tpops的dbs_known_host表里去：</p>
+<pre><code class="language-bash">ssh-keyscan -p 22 xxx.xxx.xxx.xxx
+</code></pre>
+<pre><code class="language-sql">update dbs_known_host
+set fingerprint = '&lt;base64 key&gt;', algorithms = '&lt;key type&gt;'
+where 'xxx.xxx.xxx.xxx' and port = 22;
+</code></pre>
+<p>要求 <code>algorithms</code>（<code>ssh-rsa</code> / <code>ecdsa-sha2-nistp256</code> / <code>ssh-ed25519</code>）与 <code>fingerprint</code>（base64 公钥体）及拼接格式完全匹配，易再次报错，优先采用第 1 步删除重建。</p>
+<h2 id="总结">总结</h2>
+<p>本次故障链：</p>
+<ol>
+<li>主机首次纳管，dbs_known_host 写入原 host key。</li>
+<li>在 TPOPS 平台删除该主机，正常应触发 NebulaDeleteHostKnownHostTask → ManageHostRecodeDBUtil.deleteHostKnownHost → NebulaKnownHostDao.deleteKnownHostByIp 清理记录，实际未生效，记录残留。</li>
+<li>主机作为虚拟机迁移/重建，IP 复用，但  SSH host key 已重新生成（或已变为另一台 VM 的 key）。</li>
+<li>重新添加主机：按 ip + port 查到旧记录，用旧 key 校验新服务端 key，不一致 → HostKey has been changed → DBSExceptionV2 → 添加主机失败。</li>
+</ol>
+<p>临时修复方案：删除dbs_known_host中对应ip的记录<br/>
+长期方案：等华为修复改BUG，升级TPOPS</p>
+
+</div>
+</article>
+    </div>
+    
+    <div style="margin-top: 2em;">
+        
+        <a class="tag" href="../../tags/gaussdb/">gaussdb</a>
+        
+    </div>
+    
+</article>
+<div style="margin-top: 3em; display: flex; justify-content: space-between;">
+    
+    <a href="../gaussdb-505-2-1-spc0800-ustore-plsql-table-bloat/">&larr; 【GaussDB】金融稳定版ustore匿名块循环膨胀:insert为什么不复用delete掉的空间</a>
+    
+    
+    <a href="../gaussdb-tpops-node-power-off-success-but-node-not-shutdown/">【GaussDB】排查在TPOPS上执行节点下电显示成功实际未关机的问题 &rarr;</a>
+    
+</div>
+
+        </div>
+    </main>
+    <footer>
+        <div class="container">
+            <p>&copy; 2021-2026 DA-技术分享-静态站 &middot; Powered by <a href="https://halo.run" target="_blank">Halo</a> &middot; Static Mirror</p>
+            <p>湘ICP备2021015376号</p>
+        </div>
+    </footer>
+</body>
+</html>

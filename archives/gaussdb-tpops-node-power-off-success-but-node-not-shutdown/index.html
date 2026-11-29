@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>【GaussDB】排查在TPOPS上执行节点下电显示成功实际未关机的问题 - DA-技术分享-静态站</title>
+    <meta name="description" content="【GaussDB】排查在TPOPS上执行节点下电显示成功实际未关机的问题 背景 最近在一个GaussDB的项目里，遇到了一个华为现场工程师无法立即判断的问题，在拉二线分析。但我用AI先找到了原因，感觉比较有意思，特此记录一下。 首先有个前置背景： TPOPS版本是：V2.0_26.861.0 客户正">
+    <link rel="alternate" type="application/rss+xml" title="DA-技术分享-静态站 RSS" href="../../rss.xml">
+    <style>
+        :root {
+            --bg: #fff;
+            --text: #1a1a2e;
+            --text-secondary: #666;
+            --accent: #0066cc;
+            --accent-hover: #0052a3;
+            --border: #e5e7eb;
+            --code-bg: #f6f8fa;
+            --header-bg: #f8f9fa;
+            --max-width: 900px;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #1a1a2e;
+                --text: #e0e0e0;
+                --text-secondary: #aaa;
+                --accent: #4da6ff;
+                --accent-hover: #80bfff;
+                --border: #333;
+                --code-bg: #2a2a3e;
+                --header-bg: #16213e;
+            }
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.7;
+            min-height: 100vh;
+        }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { color: var(--accent-hover); text-decoration: underline; }
+        .container { max-width: var(--max-width); margin: 0 auto; padding: 0 20px; }
+        header {
+            background: var(--header-bg);
+            border-bottom: 1px solid var(--border);
+            padding: 16px 0;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        header .container { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+        .site-title { font-size: 1.3em; font-weight: 700; color: var(--text); }
+        .site-title:hover { text-decoration: none; color: var(--text); }
+        nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        nav a {
+            color: var(--text-secondary);
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 0.9em;
+            transition: background 0.2s;
+        }
+        nav a:hover { background: var(--border); color: var(--text); text-decoration: none; }
+        main { padding: 30px 0; min-height: 60vh; }
+        footer {
+            border-top: 1px solid var(--border);
+            padding: 20px 0;
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 0.85em;
+        }
+        footer a { color: var(--text-secondary); }
+        h1 { font-size: 1.8em; margin-bottom: 0.5em; line-height: 1.3; }
+        h2 { font-size: 1.4em; margin: 1.5em 0 0.5em; padding-bottom: 0.3em; border-bottom: 1px solid var(--border); }
+        h3 { font-size: 1.2em; margin: 1.2em 0 0.4em; }
+        pre {
+            background: var(--code-bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 16px;
+            overflow-x: auto;
+            font-size: 0.9em;
+            line-height: 1.5;
+        }
+        code {
+            font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+            font-size: 0.9em;
+        }
+        :not(pre) > code {
+            background: var(--code-bg);
+            padding: 2px 6px;
+            border-radius: 3px;
+        }
+        img { max-width: 100%; height: auto; border-radius: 4px; }
+        table { border-collapse: collapse; width: 100%; margin: 1em 0; }
+        th, td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; }
+        th { background: var(--header-bg); font-weight: 600; }
+        blockquote {
+            border-left: 4px solid var(--accent);
+            padding: 8px 16px;
+            margin: 1em 0;
+            color: var(--text-secondary);
+            background: var(--header-bg);
+        }
+        .tag { display: inline-block; background: var(--code-bg); border: 1px solid var(--border); padding: 2px 10px; border-radius: 12px; font-size: 0.85em; margin: 2px; }
+        .tag:hover { background: var(--border); text-decoration: none; }
+        .meta { color: var(--text-secondary); font-size: 0.9em; margin-bottom: 1em; }
+        .meta span { margin-right: 16px; }
+        .post-list { list-style: none; }
+        .post-list li { padding: 12px 0; border-bottom: 1px solid var(--border); }
+        .post-list .date { color: var(--text-secondary); font-size: 0.85em; min-width: 100px; display: inline-block; }
+        .post-list .title { font-size: 1.05em; }
+        .excerpt { color: var(--text-secondary); font-size: 0.9em; margin-top: 4px; }
+        .category-header { margin: 2em 0 0.5em; font-weight: 600; }
+        .page-header { margin-bottom: 1.5em; }
+        .page-header p { color: var(--text-secondary); margin-top: 0.3em; }
+        .back-link { display: inline-block; margin-bottom: 1em; font-size: 0.9em; }
+        @media (max-width: 768px) {
+            header .container { flex-direction: column; align-items: flex-start; }
+            nav { gap: 4px; }
+            nav a { padding: 3px 6px; font-size: 0.82em; }
+            h1 { font-size: 1.5em; }
+            .post-list .date { display: block; margin-bottom: 2px; }
+        }
+    </style>
+    
+</head>
+<body>
+    <header>
+        <div class="container">
+            <a class="site-title" href="../../">DA-技术分享-静态站</a>
+            <nav>
+                <a href="../../">首页</a>
+                <a href="../">文章归档</a>
+                <a href="../../tags/">标签</a>
+                <a href="../../moments/">记事本</a>
+                <a href="../../online-tools/">在线工具</a>
+                <a href="../../CV/">关于我</a>
+            </nav>
+        </div>
+    </header>
+    <main>
+        <div class="container">
+            
+<a class="back-link" href="../">&larr; 返回文章列表</a>
+<article>
+    <h1>【GaussDB】排查在TPOPS上执行节点下电显示成功实际未关机的问题</h1>
+    <div class="meta">
+        
+        <span>2026-11-29</span>
+        
+        <span>16 阅读</span>
+        
+    </div>
+    <div class="post-body">
+        <article class="joe_detail__article animated fadeIn center-img line-numbers">
+<div id="post-inner">
+
+<h1 id="gaussdb排查在tpops上执行节点下电显示成功实际未关机的问题">【GaussDB】排查在TPOPS上执行节点下电显示成功实际未关机的问题</h1>
+<h2 id="背景">背景</h2>
+<p>最近在一个GaussDB的项目里，遇到了一个华为现场工程师无法立即判断的问题，在拉二线分析。但我用AI先找到了原因，感觉比较有意思，特此记录一下。</p>
+<p>首先有个前置背景：</p>
+<p>TPOPS版本是：V2.0_26.861.0</p>
+<p>客户正在对GaussDB做破坏性测试，GaussDB部署的是一主两备的集中式，打算关闭两次主节点，剩下一台做AZ强启。本来是在平台上点的停止节点，但强启的时候报错，提示说网络可达，下发强启失败，现场华为工程师说停数据库服务还不行，那两台要关机才能强启，建议客户执行节点下电操作，然而点下电的时候又报错了，说节点已经关闭不能下电。此时气氛已经略显微妙，客户暂时就先直接进操作系统shutdown了，然后再去做AZ强启，测试成功。</p>
+<p>为了以后做破坏性测试不需要进操作系统，所以华为工程师建议不要点停止节点，而是直接做节点下电就行。然后本文要描述的问题出现了：</p>
+<p>客户在集群一主两备正常的情况下，对主节点点击下电，平台显示下电成功，任务流正常完成，节点状态变成了已下电，角色也变成了备，然而平台上显示有三个备！登录到操作系统上，发现原主节点并没有关机，用cm_ctl查看状态，发现仍然是一主两备，也没有发生切换！</p>
+<h2 id="初步分析">初步分析</h2>
+<p>首先，tpops上节点下电的任务流是全绿的，这意味着指令应该是已经发给节点的agent了，所以就应该去看下agent的日志，果然里面有这段</p>
+<pre><code class="language-java">17:12:53,730 [INFO]|agent|[ShutdownReq-1bc1a4b8-...][P1085474T281469707049680][@420350666:59312][ops method need check_ip]
+17:12:53,731 [INFO]|agent|[...][start check ip is valid]
+17:12:53,731 [INFO]|agent|[...][ip:25.xxx.xxx.xxx to binary is xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx,
+           sub_binary_cidr_ip:0.0.0.0/8 to binary is 00000000, check_ip_in_cidr_ip result is False]
+17:12:53,733 [INFO]|agent|[...][End handling.]
+</code></pre>
+<p>收到了shutdown请求，agent判断逐个操作需要检查ip，然后此处有个白名单检测，网段要求<code>0.0.0.0/8</code>，而请求过来的ip不符合，校验失败，静默false，不报错，平台就认为指令下达成功了，毕竟shutdown后就会失联，后续连接报错反而是正常的。</p>
+<p>这里有个特殊情况，这套TPOPS，是多机部署，而且IP的第一段就不一样，即是跨网段的，如果这个网段是<code>0.0.0.0/0</code>，那么肯定就不会出现这个问题，而且这个8是明显不对的，因为这表示只有第一段是0的ip能进。</p>
+<p>所以问题点就在于 <code>0.0.0.0/8</code> 是怎么来的？</p>
+<h2 id="使用ai分析">使用AI分析</h2>
+<p>这种问题肯定不能用网页聊天的方式去分析，我是用了AI-AGENT，模型用的deepseek-flash,指定了GaussDB的安装包（含TPOPS）以及我自己的一套TPOPS+GaussDB测试环境，让AI基于上面那段日志，去闭环整个逻辑链条。</p>
+<p>分析的详细过程就省略了，我大概说下，先分析agent这段日志产生的逻辑，找到了0.0.0.0/8的值是从agent_sqlite.db数据库的里<code>sys_common_param_tb</code>表中获取的，然后这个值又是从平台侧下发的，平台侧会根据tpops部署的ip自动计算掩码，所以要去看这段掩码计算的逻辑，但全库搜索没找到，而且反编译整个tpops，也不能搜到<code>0.0.0.0/8</code>，因此这个值肯定不是字面量，而是的确有计算逻辑错误，最后AI从tpops的安装配置文件、安装脚本开始从头分析，最终找到了这个计算掩码的地方。</p>
+<h3 id="这次下电的逻辑链条">这次"下电"的逻辑链条：</h3>
+<pre><code>平台点“下电”
+   └─ 下发 404 = MSG_OPS_EXEC_SHELL_CMD（命令体就是 shutdown -h now 之类）
+        └─ agent handler.py:191  if need_check_ip() and not ip_from_management_plane(client_id): return False
+             └─ mngNetwork = 0.0.0.0/8，25.xxx.xxx.xxx 不在其中 → False
+                  └─ return False：命令不执行、不 sendall、不回错误码，只打 "End handling."（静默丢弃）
+                       ├─ 节点没关机  ←—— 现象①
+                       └─ 平台只看到“无响应 + 断链”
+                            └─ 平台按“节点失联”判定下电成功（关机后回包本来就收不到，设计上只能这么判）
+                                 └─ 界面显示下电成功  ←—— 现象②
+                                      └─ 平台随后反复探测/重试，探测连接 TCP 连上后不发 ClientHello 就断
+                                           └─ agent get_socket() 在握手阶段炸出 [Errno 0] Error  ←—— 现象③
+</code></pre>
+<h3 id="产生00008的逻辑">产生0.0.0.0/8的逻辑</h3>
+<p>关键的逻辑在这个jar包里：<br/>
+gaussdbv5-instancemanager-job-2.0.3.jar</p>
+<ul>
+<li>反汇编：</li>
+</ul>
+<pre><code class="language-c">#SetConfigTask.addParameter4AgentConfig
+ 280 ldc              "mngNetwork"                     ← 只对这一个参数特判
+ 293 invokestatic     BackendSiteUtil::isPcsLiteSite    ← 站点是 pcs-lite 才走
+ 306 getstatic        SystemParameterEnum::TPOPS_IP2_LIST
+ 309 invokeinterface  SystemParamDao::getNotEmptyParameterValue
+ 314 invokevirtual    Pattern::splitAsStream            ← pattern = Pattern.compile("\\s+")（&lt;clinit&gt; 487 行）
+ 322 invokeinterface  Stream::filter                    ← lambda: !s.isEmpty()
+ 340 invokestatic     IpHelper::getCommonNetwork        ← ① 求公共网段
+ 349 invokestatic     IpHelper::getNetworkWithCIDR      ← ② 补 CIDR
+ 365 invokevirtual    SysParam$Builder::setValue        ← 用算出来的值覆盖 DB 里的值
+</code></pre>
+<ul>
+<li>反编译：</li>
+</ul>
+<pre><code class="language-java"># IpHelper.getCommonNetwork
+String[] ipParts = ips.get(0).split("\\.");
+StringBuilder sb = new StringBuilder();
+boolean isCommonPart = false;
+for (int i = 0; i &lt; 4; i++) {
+    if (isCommonPart) { sb.append("0"); }          // 一旦不同，后续段全填 0
+    else {
+        boolean same = true;
+        for (String ip : ips)
+            if (!ip.split("\\.")[i].equals(ipParts[i])) { same = false; isCommonPart = true; break; }
+        sb.append(same ? ipParts[i] : "0");
+    }
+    if (i &lt; 3) sb.append(".");
+}
+</code></pre>
+<ul>
+<li>反编译：</li>
+</ul>
+<pre><code class="language-java"># IpHelper.getNetworkWithCIDR + checkPrivateRanges
+Integer bits = checkPrivateRanges(parseIp(ip));   // 10→8 ; 172.16~31→12 ; 192.168→16 ; 否则 null
+if (bits != null) return ip + "/" + bits;
+int first = octets[0];
+if (first &lt;= 127) return String.format("%d.0.0.0/8",  first);              // 出问题的值
+if (first &lt;= 191) return String.format("%d.%d.0.0/16", first, octets[1]);  // sipush 191
+return String.format("%d.%d.%d.0/24", first, octets[1], octets[2]);
+</code></pre>
+<h3 id="带入实际问题环境值">带入实际问题环境值：</h3>
+<p>TPOPS-IP2-LIST = 25.xxx.xxx.xxx 35.xxx.xxx.xxx（或第二网卡与第一网卡同段）：</p>
+<ol>
+<li>getCommonNetwork：第 1 段 25 ≠ 35 → 该段填 0，isCommonPart=true → 后面 3 段全填 0 → 返回 "0.0.0.0"</li>
+<li>getNetworkWithCIDR("0.0.0.0")：checkPrivateRanges([0,0,0,0]) → null；first=0 ≤ 127 → String.format("%d.0.0.0/8", 0) → "0.0.0.0/8"</li>
+<li>该值作为 SysParam 下发给 agent → agent sqlite sys_common_param_tb.mngNetwork = 0.0.0.0/8 → check_ipv4_ip_in_cidr_ip('25.xxx.xxx.xxx','0.0.0.0/8')=False → 静默返回，平台显示成功但没下电</li>
+</ol>
+<h2 id="规避方案">规避方案</h2>
+<h3 id="方案一临时恢复存量节点的主机操作agent-侧一次性">方案一：临时恢复存量节点的主机操作（Agent 侧，一次性）</h3>
+<p>跨网段部署下，单个 CIDR 无法同时表达两个管理网段，可选值只有：</p>
+<ul>
+<li><code>0.0.0.0/0</code>：放行全部 IPv4（语义明确，推荐作为临时手段）；</li>
+<li>开启 <code>disable_check_ip_from_management_plane</code>：跳过该校验。</li>
+</ul>
+<p><code>SetConfigTask</code> 只在节点创建、替换、初始化时执行，不会自动刷新存量节点，所以只能用平台批量运维通道 / 堡垒机批量 SSH 逐台修改。Agent 参数库为业务用户目录下的 <code>agent_sqlite.db</code>，表 <code>sys_common_param_tb</code>，字段 <code>name</code> / <code>value</code>：</p>
+<pre><code class="language-bash"># 以业务用户（如 Ruby）登录目标节点
+cd ~ &amp;&amp; ls -l agent_sqlite.db
+
+# 1) 备份
+cp agent_sqlite.db agent_sqlite.db.bak.$(date +%s)
+
+# 2) 查询当前值
+sqlite3 agent_sqlite.db \
+  "select name,value from sys_common_param_tb where name='mngNetwork';"
+
+# 3) 改为放行全部 IPv4（临时）
+sqlite3 agent_sqlite.db \
+  "update sys_common_param_tb set value='0.0.0.0/0' where name='mngNetwork';"
+
+# 4) 复核
+sqlite3 agent_sqlite.db \
+  "select name,value from sys_common_param_tb where name='mngNetwork';"
+
+# 5) 重启 Agent 服务使配置马上生效 (也可不用重启，会延迟生效)
+pkill -f "agent_monitor.py"
+</code></pre>
+<p>注意：</p>
+<ul>
+<li>节点被替换 / 重建时会重新执行 <code>SetConfigTask</code>，<code>mngNetwork</code> 会被覆盖回 <code>0.0.0.0/8</code>；</li>
+<li><code>0.0.0.0/0</code> 等于不再限制来源网段，需确认 TPOPS 管理网已通过 VPC / 防火墙隔离；</li>
+<li><code>mngNetwork</code> 是否还参与其他网络判断，需华为确认后再改；</li>
+<li>Agent 不是 systemd 服务：由 <code>/dbs/agent_monitor.py</code>（monitor）拉起 <code>watchdog.py</code>、<code>ops_collector.py</code>、<br/>
+<code>kafka_client.py</code>、<code>audit_log_service.py</code>、<code>dbmanager.py</code>，由 <code>/etc/crontab</code> 每分钟以业务用户执行<br/>
+<code>/dbs/monitorAgent/crontab_monitor.sh</code> 检测拉起（<code>/etc/rc.local</code> 开机也执行）；</li>
+<li>仅当确认需要重启时：<code>kill &lt;agent_monitor_pid&gt;</code> 后最多等 1 分钟由 cron 拉起，或立即手动执行 <code>su - &lt;业务用户&gt; -c /dbs/monitorAgent/crontab_monitor.sh</code>；<br/>
+不要直接 kill 后不处理，否则该节点 Agent 会整体离线。</li>
+</ul>
+<h3 id="方案二新增--重建节点自动带上开关平台侧">方案二：新增 / 重建节点自动带上开关（平台侧）</h3>
+<p>平台对 <code>parameter_category = 'AGENT_CONFIG'</code> 的参数会原样透传给 Agent，不经过<code>mngNetwork</code> 的公共前缀计算，因此跨网段也能生效：</p>
+<pre><code class="language-sql">insert into core.dbs_system_parameter
+  (id, name, value, created_at, updated_at, version, parameter_category)
+values
+  ('AGENT_CONFIG_DISABLE_CHECK_IP_FROM_MANAGEMENT_PLANE',
+   'disable_check_ip_from_management_plane', 'true',
+   now(), now(), 0, 'AGENT_CONFIG');
+</code></pre>
+<p>限制：</p>
+<ul>
+<li>只对新增 / 替换节点生效，存量节点仍需按方案一处理；</li>
+<li>不能通过这条通道下发 <code>mngNetwork</code>：它的名称会命中 <code>SetConfigTask</code> 的特判分支，被 <code>TPOPS-IP2-LIST</code> 重新计算的结果覆盖；</li>
+<li><code>name</code> 必须与 Agent 侧 <code>db_const.FeatureSwitchVar</code> 的值逐字一致（全小写）；若平台按大写下发，Agent 侧查不到该 key，开关不会生效。</li>
+</ul>
+<h3 id="方案三根治华为修复">方案三：根治（华为修复）</h3>
+<p>修复要求：</p>
+<ol>
+<li><code>mngNetwork</code> 不能用单一 CIDR 表达多网段：应改为下发"管理面网段 / 地址列表"，由 Agent 逐段校验；</li>
+<li>无法计算公共网段时，不得生成 <code>0.0.0.0/8</code>，应保留 Agent 原值或跳过覆盖并告警；</li>
+<li>Agent 对不可能命中任何管理面地址的 CIDR（如 <code>0.0.0.0/8</code>）增加校验与 WARN 日志；</li>
+<li>平台补充 Agent 参数（<code>AGENT_CONFIG</code> 类）的管理与重新下发能力，避免只能逐台改主机。</li>
+</ol>
+<h3 id="不建议的操作">不建议的操作</h3>
+<ol>
+<li><strong>不要把 <code>TPOPS-IP2-LIST</code> 改成同网段的值</strong>：跨机房高可用是产品应支持的部署形态，不应为绕过缺陷改变网络规划，否则平台记录与实际网卡不一致，后续运维会误判；</li>
+<li><strong>不要指望改 <code>TPOPS-IP2-LIST</code> 能修正存量节点</strong>：<code>SetConfigTask</code> 只在节点初始化 / 替换时执行，改库不会触发重新下发；</li>
+<li><strong>不要在未确认的前提下把 <code>mngNetwork</code> 改成语义不明的超网</strong>：<code>0.0.0.0/0</code> 仅作为临时放行手段，需评估安全边界。</li>
+</ol>
+<h2 id="技术之外">技术之外</h2>
+<p>或许有些没干过真实项目的不知道，很多客户的机器都是不连外网的，因此一线找二线定位问题往往只能举着个手机怼着屏幕拍，然后手机开会议共享，有手机支架会轻松点，没有的话就只能举半天，还拍不清楚（建议了解一下采集卡以及USBKVM）。</p>
+<p>当我已经使用AI定位到问题时，华为那边远程会议刚刚又拉上一个研发。估计已经断断续续拉上3~4个人了吧，这些研发分属不同的板块，每拉上一个人就得从头说明一下问题背景。下班前，华为也已经基本找到了问题所在。我不怀疑华为研发一定可以找到问题在哪，但是现在我不是Gauss开发，也没源码，仅靠一个人，借助AI-AGENT，能比华为那么多人先定位到这个问题。这不能用技术能力去解释，而是应该用工作方式去解释。</p>
+<ul>
+<li>
+<p>一是传统的严格区分板块责任田的方式，必须有前置的全能"人"，可以是真的人类，也可以是AI，能打通产品的整个链条进行分析，而不是只管一小块内容。真正需要确认复杂的细节或者设计背景时，才需要找具体板块的专家（其实也可以找高质量的知识库）。</p>
+</li>
+<li>
+<p>二是一线对AI-AGENT的使用，尽管AI-AGENT已经出来好久了，但真和多个项目上的DBA们接触后，才发现普及度比我想象中的低太多了，好多人还是在手机里问豆包的程度。</p>
+</li>
+<li>
+<p>三是，虽然目前大型企业对接入AI-AGENT可能还有些顾忌，但是我觉得测试环境的AI接入比生产环境更加紧迫，因为大部分问题其实都是在测试和开发过程中发现的，不能等到生产环境再去救火。测试和开发质量有保证后，对生产的运维需求就会降低，自然AI-AGENT的风险就会降低（动得越少越安全）。其实这也是很多公司和企业对开发及测试阶段的不重视导致的，只盯着生产是不是出问题。</p>
+</li>
+</ul>
+
+</div>
+</article>
+    </div>
+    
+    <div style="margin-top: 2em;">
+        
+        <a class="tag" href="../../tags/gaussdb/">gaussdb</a>
+        
+    </div>
+    
+</article>
+<div style="margin-top: 3em; display: flex; justify-content: space-between;">
+    
+    <a href="../gaussdb-tpops-add-host-hostkey-changed-error/">&larr; 【GaussDB】排查TPOPS添加主机报错"Hostkey has been changed"的问题</a>
+    
+    
+    <a href="../yashandb-oracle-autonomous-transaction-commit-flush/">【YashanDB】自治事务比ORACLE慢几百倍？查下来锅不在AT,在commit刷盘时机 &rarr;</a>
+    
+</div>
+
+        </div>
+    </main>
+    <footer>
+        <div class="container">
+            <p>&copy; 2021-2026 DA-技术分享-静态站 &middot; Powered by <a href="https://halo.run" target="_blank">Halo</a> &middot; Static Mirror</p>
+            <p>湘ICP备2021015376号</p>
+        </div>
+    </footer>
+</body>
+</html>
