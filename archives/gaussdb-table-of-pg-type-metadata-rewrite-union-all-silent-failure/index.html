@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>【GaussDB】嵌套表类型（TABLE OF）的 pg_type 元数据重写与 UNION ALL 静默失效 - DA-技术分享-静态站</title>
+    <meta name="description" content="【GaussDB】嵌套表类型（TABLE OF）的 pg_type 元数据重写与 UNION ALL 静默失效 本文基于 GaussDB Kernel 506.0.0.SPC0100 的实测结果整理，所有数字均标注了环境与口径。 测试时间：2026-12-01；节点：192.168.163.118:">
+    <link rel="alternate" type="application/rss+xml" title="DA-技术分享-静态站 RSS" href="../../rss.xml">
+    <style>
+        :root {
+            --bg: #fff;
+            --text: #1a1a2e;
+            --text-secondary: #666;
+            --accent: #0066cc;
+            --accent-hover: #0052a3;
+            --border: #e5e7eb;
+            --code-bg: #f6f8fa;
+            --header-bg: #f8f9fa;
+            --max-width: 900px;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #1a1a2e;
+                --text: #e0e0e0;
+                --text-secondary: #aaa;
+                --accent: #4da6ff;
+                --accent-hover: #80bfff;
+                --border: #333;
+                --code-bg: #2a2a3e;
+                --header-bg: #16213e;
+            }
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.7;
+            min-height: 100vh;
+        }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { color: var(--accent-hover); text-decoration: underline; }
+        .container { max-width: var(--max-width); margin: 0 auto; padding: 0 20px; }
+        header {
+            background: var(--header-bg);
+            border-bottom: 1px solid var(--border);
+            padding: 16px 0;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        header .container { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+        .site-title { font-size: 1.3em; font-weight: 700; color: var(--text); }
+        .site-title:hover { text-decoration: none; color: var(--text); }
+        nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        nav a {
+            color: var(--text-secondary);
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 0.9em;
+            transition: background 0.2s;
+        }
+        nav a:hover { background: var(--border); color: var(--text); text-decoration: none; }
+        main { padding: 30px 0; min-height: 60vh; }
+        footer {
+            border-top: 1px solid var(--border);
+            padding: 20px 0;
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 0.85em;
+        }
+        footer a { color: var(--text-secondary); }
+        h1 { font-size: 1.8em; margin-bottom: 0.5em; line-height: 1.3; }
+        h2 { font-size: 1.4em; margin: 1.5em 0 0.5em; padding-bottom: 0.3em; border-bottom: 1px solid var(--border); }
+        h3 { font-size: 1.2em; margin: 1.2em 0 0.4em; }
+        pre {
+            background: var(--code-bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 16px;
+            overflow-x: auto;
+            font-size: 0.9em;
+            line-height: 1.5;
+        }
+        code {
+            font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+            font-size: 0.9em;
+        }
+        :not(pre) > code {
+            background: var(--code-bg);
+            padding: 2px 6px;
+            border-radius: 3px;
+        }
+        img { max-width: 100%; height: auto; border-radius: 4px; }
+        table { border-collapse: collapse; width: 100%; margin: 1em 0; }
+        th, td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; }
+        th { background: var(--header-bg); font-weight: 600; }
+        blockquote {
+            border-left: 4px solid var(--accent);
+            padding: 8px 16px;
+            margin: 1em 0;
+            color: var(--text-secondary);
+            background: var(--header-bg);
+        }
+        .tag { display: inline-block; background: var(--code-bg); border: 1px solid var(--border); padding: 2px 10px; border-radius: 12px; font-size: 0.85em; margin: 2px; }
+        .tag:hover { background: var(--border); text-decoration: none; }
+        .meta { color: var(--text-secondary); font-size: 0.9em; margin-bottom: 1em; }
+        .meta span { margin-right: 16px; }
+        .post-list { list-style: none; }
+        .post-list li { padding: 12px 0; border-bottom: 1px solid var(--border); }
+        .post-list .date { color: var(--text-secondary); font-size: 0.85em; min-width: 100px; display: inline-block; }
+        .post-list .title { font-size: 1.05em; }
+        .excerpt { color: var(--text-secondary); font-size: 0.9em; margin-top: 4px; }
+        .category-header { margin: 2em 0 0.5em; font-weight: 600; }
+        .page-header { margin-bottom: 1.5em; }
+        .page-header p { color: var(--text-secondary); margin-top: 0.3em; }
+        .back-link { display: inline-block; margin-bottom: 1em; font-size: 0.9em; }
+        @media (max-width: 768px) {
+            header .container { flex-direction: column; align-items: flex-start; }
+            nav { gap: 4px; }
+            nav a { padding: 3px 6px; font-size: 0.82em; }
+            h1 { font-size: 1.5em; }
+            .post-list .date { display: block; margin-bottom: 2px; }
+        }
+    </style>
+    
+</head>
+<body>
+    <header>
+        <div class="container">
+            <a class="site-title" href="../../">DA-技术分享-静态站</a>
+            <nav>
+                <a href="../../">首页</a>
+                <a href="../">文章归档</a>
+                <a href="../../tags/">标签</a>
+                <a href="../../moments/">记事本</a>
+                <a href="../../online-tools/">在线工具</a>
+                <a href="../../CV/">关于我</a>
+            </nav>
+        </div>
+    </header>
+    <main>
+        <div class="container">
+            
+<a class="back-link" href="../">&larr; 返回文章列表</a>
+<article>
+    <h1>【GaussDB】嵌套表类型（TABLE OF）的 pg_type 元数据重写与 UNION ALL 静默失效</h1>
+    <div class="meta">
+        
+        <span>2026-12-01</span>
+        
+        <span>79 阅读</span>
+        
+    </div>
+    <div class="post-body">
+        <article class="joe_detail__article animated fadeIn center-img line-numbers">
+<div id="post-inner">
+
+<h1 id="gaussdb嵌套表类型table-of的-pg_type-元数据重写与-union-all-静默失效">【GaussDB】嵌套表类型（TABLE OF）的 pg_type 元数据重写与 UNION ALL 静默失效</h1>
+<blockquote>
+<p>本文基于 GaussDB Kernel 506.0.0.SPC0100 的实测结果整理，所有数字均标注了环境与口径。<br/>
+测试时间：2026-12-01；节点：192.168.163.118:8000（dn_6002，Primary）；<br/>
+版本：<code>gaussdb (GaussDB Kernel 506.0.0.SPC0100 build e324981f) compiled at 2025-04-27</code>；<br/>
+库：<code>postgres</code>（<code>sql_compatibility=A</code>，<code>server_encoding=UTF8</code>）。</p>
+<p>版本映射：内核 506.0.0.SPC0100 = GaussDB 25.1.30.10（华为云Stack 8.5.1，引擎 V2.0-9.0.0）；507.0.0 = 26.861.0（8.6.1，V2.0-10.0.0）。<strong>506（V2.0-9.0.0）的产品文档在公网已下线</strong>；506 的 <code>s7</code> 定义引用 506 离线文档，内容与 507（26.861.0）官方表 5 的 <code>s7</code> 行一致。</p>
+</blockquote>
+<hr/>
+<h2 id="1-摘要">1. 摘要</h2>
+<p>在 A 兼容模式下，<code>CREATE TYPE ... IS TABLE OF ...</code> 创建的嵌套表类型在 <code>pg_type</code> 里只存了<strong>一跳</strong>的元素引用（<code>typelem</code> 直接指向元素 composite 类型）。为了让按 openGauss 老语义编写的语句仍能工作，GaussDB 在<strong>查询 <code>pg_type</code> 时</strong>做了一次读时重写，把一跳"伪装"成旧的三层链：</p>
+<pre><code>table of 类型  →  元素类型的数组类型(_xxx)  →  元素 composite 类型
+</code></pre>
+<p>这个重写<strong>只对根语句是单条 SELECT 的查询生效</strong>。一旦同样的 SQL 被放进 <code>UNION ALL</code> 顶层、<code>CREATE TABLE AS</code>、<code>INSERT ... SELECT</code>、<code>UPDATE ... SET = (子查询)</code>、或定义成视图，重写就消失，查询退回到"一跳"语义，两跳的元数据查询会<strong>静默返回 0 行</strong>。</p>
+<p>官方 GUC <code>behavior_compat_options = 'disable_rewrite_nesttable'</code> 控制的就是这个重写开关。它只影响<strong>读</strong>，不影响建类型时写入的物理元数据。</p>
+<p>另一个容易误判的点：507（26.861.0）新装实例的 <code>a_format_dev_version</code> 默认是 <code>s7</code>，而 <code>s7</code> 等价于一次性打开 29 个 <code>behavior_compat_options</code> token（其中就有 <code>disable_rewrite_nesttable</code>），但这些 token 不会出现在 <code>show behavior_compat_options</code> 里——所以 <strong>507 新装库默认不重写</strong>。506 的 <code>s7</code> 定义与 507 相同（506 离线文档，同一份 29 项清单），同样会隐式打开 <code>disable_rewrite_nesttable</code>。本文复现实例是 506 上的 <code>s6</code>，详见 5.6。</p>
+<hr/>
+<h2 id="2-现象">2. 现象</h2>
+<p>原始场景（用户提供）：</p>
+<pre><code class="language-sql">create type ty_test is (a int, b int);
+create type tyt_test is table of ty_test;
+
+-- 单独执行：有 1 行
+select t.typname
+from pg_type t
+join pg_namespace n on n.oid = t.typnamespace
+join pg_type tmp on tmp.oid = t.typelem
+join pg_type e on e.oid = tmp.typelem
+   and t.typtype = 'o'
+   and e.typtype = 'c';
+
+-- 加上 UNION ALL：0 行
+select t.typname
+from pg_type t
+join pg_namespace n on n.oid = t.typnamespace
+join pg_type tmp on tmp.oid = t.typelem
+join pg_type e on e.oid = tmp.typelem
+   and t.typtype = 'o'
+   and e.typtype = 'c'
+union all
+select t.typname
+from pg_type t
+join pg_namespace n on n.oid = t.typnamespace
+join pg_type tmp on tmp.oid = t.typelem
+join pg_type e on e.oid = tmp.typelem
+   and t.typtype = 'o'
+   and e.typtype = 'c';
+</code></pre>
+<p>本文用 <code>nl_doc_e</code> / <code>nl_doc_t</code> 复现，结果一致。关键在于：<strong>同一条 SELECT，包一层子查询后结果就回来了</strong>。</p>
+<pre><code class="language-sql">select s.typname from (
+    &lt;上面的 UNION ALL&gt;
+) s;
+-- 2 行（两个分支各 1 行，同一个类型被列了两次）
+</code></pre>
+<hr/>
+<h2 id="3-根因">3. 根因</h2>
+<h3 id="31-物理元数据只有一跳">3.1 物理元数据：只有一跳</h3>
+<p>用 <code>COPY pg_type TO STDOUT</code> 绕过解析器/优化器直接读堆（整行 COPY 不会走 <code>pg_type</code> 的读时重写），两种类型的结果是：</p>
+<pre><code class="language-text">nl_doc_e | typtype=c | typrelid=491591 | typelem=0      | typarray=491592 | typinput=record_in
+_nl_doc_e| typtype=b | typrelid=0      | typelem=491593 | typarray=0      | typinput=array_in
+nl_doc_t | typtype=o | typrelid=0      | typelem=491593 | typarray=491594 | typinput=nesttable_in
+_nl_doc_t| typtype=b | typrelid=0      | typelem=491595 | typarray=0      | typinput=array_in
+</code></pre>
+<p>即嵌套表类型 <code>nl_doc_t</code> 的真实存储是：</p>
+<ul>
+<li><code>typtype = 'o'</code>（table of）</li>
+<li><code>typinput = nesttable_in</code>（OID 402）</li>
+<li><code>typelem = 元素 composite 类型</code>（一跳，491593）</li>
+<li><code>typarray = 自己的数组类型</code>（491594）</li>
+</ul>
+<h3 id="32-读到的元数据被重写成三层">3.2 读到的元数据：被重写成三层</h3>
+<p>同样的类型，用普通 SELECT 读两跳：</p>
+<pre><code class="language-text">type_name | typtype | typinput | hop1     | hop2     | hop2_typtype
+nl_doc_t  | o       | array_in | _nl_doc_e| nl_doc_e | c
+</code></pre>
+<p><code>typelem</code> 被换成了"元素的数组类型"，再跳一次才是 composite。这就是 openGauss 里 <code>varray</code>/嵌套表的老链条：</p>
+<pre><code>table of 类型 → _nl_doc_e（数组）→ nl_doc_e（composite）
+</code></pre>
+<p>顺带一个实测细节：<strong>呈现出来的 <code>typinput</code> 也从 <code>nesttable_in</code> 变成了 <code>array_in</code></strong>，尽管堆里存的是 402。说明这个重写不是只包了 <code>typelem</code> 一列，而是让整个类型在 <code>pg_type</code> 里都"长得像数组"。</p>
+<h3 id="33-计划层面的证据">3.3 计划层面的证据</h3>
+<p>单条 SELECT 的计划（<code>explain (costs off)</code>）：</p>
+<pre><code class="language-text">3|      -&gt;  Seq Scan on pg_type "__UNNAME_PGTYPE__"
+4|      -&gt;  Index Scan using pg_type_oid_index on pg_type "__UNNAME_PGTYPE__"
+5|         -&gt;  Index Scan using pg_type_oid_index on pg_type  [4, SubPlan 1]
+
+  4 --Index Scan using pg_type_oid_index on pg_type "__UNNAME_PGTYPE__"
+        Index Cond: (oid = CASE WHEN (("__UNNAME_PGTYPE__".typinput)::oid = 402::oid)
+                                THEN (SubPlan 1) ELSE "__UNNAME_PGTYPE__".typelem END)
+</code></pre>
+<p>两个特征一目了然：</p>
+<ol>
+<li><code>pg_type</code> 被改名为 <code>__UNNAME_PGTYPE__</code>；</li>
+<li><code>typelem</code> 引用被包成 <code>CASE WHEN typinput::oid = 402 THEN &lt;SubPlan&gt; ELSE typelem END</code>，SubPlan 返回该类型的数组类型 OID。</li>
+</ol>
+<p>同一个查询放在 <code>UNION ALL</code> 顶层：</p>
+<pre><code class="language-text">5|            -&gt;  Seq Scan on pg_type t
+7|               -&gt;  Seq Scan on pg_type tmp
+9|            -&gt;  Index Only Scan using pg_type_oid_index on pg_type e
+  3 --Hash Join (4,8)
+        Hash Cond: (tmp.typelem = e.oid), (Expression Flatten Optimized)
+</code></pre>
+<p>没有 <code>__UNNAME_PGTYPE__</code>，没有 CASE，直接按堆里的 <code>typelem</code> 哈希连接——<strong>一跳语义</strong>。<code>t.typelem</code> 是 composite 的 OID，<code>tmp.typelem</code> 是 0，两跳自然连接不到任何行。</p>
+<h3 id="34-触发条件根语句规则">3.4 触发条件："根语句"规则</h3>
+<p>官方（华为答复）的定义：在重写未被禁用的前提下（未设 <code>disable_rewrite_nesttable</code>，且实例不是 <code>a_format_dev_version=s7</code>），重写只在<strong>根语句是 SELECT</strong> 时生效。</p>
+<ul>
+<li>根语句是 <code>SELECT</code>（包括 <code>SELECT ... FROM (子查询)</code>）→ 重写生效</li>
+<li>根语句是 <code>UNION</code> / <code>UNION ALL</code> → 不生效（等价于开了 <code>disable_rewrite_nesttable</code>）</li>
+<li>根语句是 <code>CTAS</code>、<code>INSERT ... SELECT</code>、<code>UPDATE ... SET = (子查询)</code> 内部的 SELECT → 不生效</li>
+<li><code>CREATE VIEW</code> 时，视图定义里是否有重写会被<strong>固化</strong>下来，之后查询视图不会再重新判断</li>
+</ul>
+<hr/>
+<h2 id="4-实测矩阵">4. 实测矩阵</h2>
+<p>以下结果全部在本机逐条跑出（<code>nl_doc_t</code> 一个嵌套表类型，O 兼容库，本集群 <code>a_format_dev_version=s6</code>，即重写生效的语义）：</p>
+<table><thead><tr><th>#</th><th>语句形态</th><th>实测结果</th><th>说明</th></tr></thead><tbody><tr><td>1</td><td>顶层单条 SELECT</td><td>1 行</td><td>重写生效</td></tr><tr><td>2</td><td>顶层 UNION ALL</td><td>0 行</td><td>不重写</td></tr><tr><td>3</td><td><code>SELECT * FROM (… UNION ALL …) s</code></td><td>2 行</td><td>重写生效，两个分支各 1 行</td></tr><tr><td>4</td><td>CTAS 单条 SELECT</td><td><code>INSERT 0 1</code></td><td>建表成功且写入 1 行</td></tr><tr><td>5</td><td>CTAS … UNION ALL</td><td><code>INSERT 0 0</code>，表为空</td><td>静默得到空表</td></tr><tr><td>6</td><td><code>INSERT … SELECT</code> 单条</td><td><code>INSERT 0 0</code></td><td>单条也不支持</td></tr><tr><td>7</td><td><code>INSERT … SELECT … UNION ALL</code></td><td><code>INSERT 0 0</code></td><td>静默写入 0 行</td></tr><tr><td>8</td><td><code>CREATE VIEW AS &lt;单条 SELECT&gt;</code></td><td>视图查询 1 行</td><td>重写在建视图时固化</td></tr><tr><td>9</td><td><code>CREATE VIEW AS &lt;UNION ALL&gt;</code></td><td>视图查询 0 行</td><td>之后怎么查都是 0 行</td></tr><tr><td>10</td><td><code>UPDATE t SET col = (子查询)</code></td><td>列被写成 <code>NULL</code>（<code>UPDATE 1</code>）</td><td>子查询 0 行，静默写 NULL</td></tr></tbody></table>
+<p>其中 6、9、10 是容易踩坑的补充项：<code>INSERT ... SELECT</code> 即使是单条也不重写；九项官方矩阵之外，视图的"固化"行为和 UPDATE 的静默 NULL 值得单独记住。</p>
+<hr/>
+<h2 id="5-官方文档对-disable_rewrite_nesttable-的说明">5. 官方文档对 <code>disable_rewrite_nesttable</code> 的说明</h2>
+<h3 id="51-中文文档原文">5.1 中文文档原文</h3>
+<p>《开发指南（集中式 V2.0-8.x）&gt; 配置运行参数 &gt; GUC参数说明 &gt; 版本和平台兼容性 &gt; 平台和客户端兼容性》中，<code>behavior_compat_options</code> 的配置项表里：</p>
+<blockquote>
+<p><strong>disable_rewrite_nesttable</strong></p>
+<p>开启此参数后，针对 pg_type 表中 tableof 类型相关字段的重写会被禁用。即读取 pg_type 表时，会显示 tableof 类型实际存储的值。如果未开启此参数，查询 pg_type 系统表时，会对查询进行改写，此时针对 pg_type 的 Hint 将不会生效。</p>
+</blockquote>
+<p>来源：<a href="https://support.huaweicloud.com/centralized-devg-v8-gaussdb/gaussdb-40-0365.html">https://support.huaweicloud.com/centralized-devg-v8-gaussdb/gaussdb-40-0365.html</a>（页面更新于 2026-04-01）；同一段文字也在公网可访问的 HCS 版页面"平台和客户端兼容性"里：<a href="https://doc.hcs.huawei.com/db/zh-cn/gaussdbqlh/26.861.0/rf-cent/gaussdb-56-0542.html">https://doc.hcs.huawei.com/db/zh-cn/gaussdbqlh/26.861.0/rf-cent/gaussdb-56-0542.html</a></p>
+<p>注意最后一句：<strong>"未开启时会对查询进行改写，此时针对 pg_type 的 Hint 将不会生效"</strong> —— 官方明确承认重写是"改写查询"实现的，并且它会吃掉你写在 pg_type 上的 Hint。本文 3.3 的 EXPLAIN 正是这个改写的直接证据（<code>Seq Scan on pg_type "__UNNAME_PGTYPE__"</code> + <code>CASE WHEN typinput = 402 THEN (SubPlan 1) ...</code>）。</p>
+<h3 id="52-英文文档原文">5.2 英文文档原文</h3>
+<p>同一页面的英文版：</p>
+<blockquote>
+<p><strong>disable_rewrite_nesttable</strong></p>
+<p>If this parameter is enabled, rewriting columns of the tableof type in the pg_type table will be disabled. That is, when you read the pg_type table, the actual stored value of the tableof type is displayed.</p>
+</blockquote>
+<p>来源：<a href="https://support.huaweicloud.com/eu/centralized-devg-v8-gaussdb/gaussdb-40-0365.html">https://support.huaweicloud.com/eu/centralized-devg-v8-gaussdb/gaussdb-40-0365.html</a>（Updated on 2025-08-19）</p>
+<h3 id="53-文档没写但实测存在的行为">5.3 文档没写、但实测存在的行为</h3>
+<p>官方 GUC 条目确认了"未开启时会改写查询、开启后显示实际存储值"，但<strong>改写的具体形态</strong>（合成三层链的 <code>CASE</code> + <code>SubPlan</code>）和<strong>生效边界</strong>（根语句必须是 SELECT）没有展开，来自华为答复与本文实测：</p>
+<ul>
+<li>默认（未开启）：根语句为 SELECT 时，<code>typelem</code> 被包装成 <code>CASE WHEN typinput=402 THEN 数组类型 ELSE typelem</code>，得到三层链；根语句不是 SELECT 时，退化为实际存储的一跳。</li>
+<li>开启后：无论什么语句形态，都直接读实际存储值（一跳）。</li>
+<li>官方提到的"pg_type 的 Hint 不生效"，实测原因就是这条查询被换成了 <code>__UNNAME_PGTYPE__</code> 上的 <code>CASE</code> 表达式，Hint 匹配不上原表名/原条件。</li>
+</ul>
+<h3 id="54-同一参数的另一个出处存储过程文档">5.4 同一参数的另一个出处：存储过程文档</h3>
+<p>《开发指南》"存储过程 &gt; 数组、集合和 record"相关章节在讲"无索引集合作为函数入参"时也提到了这个参数：</p>
+<blockquote>
+<p>无索引的集合作为函数入参时，可以传入对应子元素类型相同的数组类型作为入参，不支持多维数组，且要求数组下标从 1 开始（此功能为陈旧设计，不建议使用。可执行 "SET behavior_compat_options = 'disable_rewrite_nesttable';" 禁用）。</p>
+</blockquote>
+<p>这条说明了两点：</p>
+<ol>
+<li>重写的目的是兼容"用数组冒充集合类型"的<strong>陈旧设计</strong>；</li>
+<li>官方对这套语义的态度是"不建议使用"，给出的开关就是这个 GUC。</li>
+</ol>
+<h3 id="55-适用范围说明">5.5 适用范围说明</h3>
+<ul>
+<li>该参数属于 <code>behavior_compat_options</code> 的一个 token（USERSET，逗号分隔列表）。</li>
+<li><code>behavior_compat_options</code> 的 <code>SET</code> 是<strong>整体替换</strong>，不是追加。只写 <code>set behavior_compat_options='disable_rewrite_nesttable';</code> 会把会话里其他兼容项一并清掉，测试完毕后务必 <code>reset</code> 或恢复。</li>
+<li>在 openGauss 5.0.0 的"平台和客户端兼容性"文档中检索不到该配置项，说明它是 GaussDB 商用内核的扩展。</li>
+<li>507（26.861.0）新装实例的 <code>a_format_dev_version</code> 默认是 <code>s7</code>，<code>s7</code> 等价于一次性打开 29 个 <code>behavior_compat_options</code> token（含 <code>disable_rewrite_nesttable</code>，清单见 5.6），且<strong>不会出现在 <code>show behavior_compat_options</code> 的输出里</strong>。506 离线文档的 <code>s7</code> 条目是同一份清单，本机在 506 SPC0100 上验证同样关闭重写（见 5.8）。判断一个库是不是这种语义，不能靠 <code>show behavior_compat_options</code>，要看 <code>show a_format_dev_version</code>，再用 5.7 的 table of 类型查询确认 <code>typelem</code> 指向。</li>
+</ul>
+<h3 id="56-a_format_dev_version--s7-对-behavior_compat_options-的隐式生效">5.6 <code>a_format_dev_version = 's7'</code> 对 <code>behavior_compat_options</code> 的隐式生效</h3>
+<p>506 离线文档中 <code>s7</code> 的条目与 507（26.861.0）官方表 5 的 <code>s7</code> 行一致：同一份 29 项清单，同样叠加 <code>a_format_copy_version='s1'</code>、<code>a_format_date_timestamp=on</code> 和 <code>s6</code> 的全部行为。下面的原文引自 26.861.0 在线文档；506 离线文档的对应条目相同，只是没有最后一句 JDBC 提示。</p>
+<p>官方参数文档已经写明了这个机制，而且把"部分配置项"逐项列了出来。《平台和客户端兼容性》里 <code>behavior_compat_options</code> 条目的默认值说明之后有一句：</p>
+<blockquote>
+<p>在参数 a_format_version 值为 10c 和 a_format_dev_version 值为 s7 的情况下，支持部分兼容性配置项的行为，具体请参见 a_format_dev_version。</p>
+</blockquote>
+<p>随后是"表 2 兼容性配置项"。而在同一页"表 5 兼容性配置项"（<code>a_format_dev_version</code> 的取值表）里，<strong><code>s7</code></strong> 一行直接给出了这份清单（507 原文；506 离线文档同）：</p>
+<blockquote>
+<p><strong>s7</strong></p>
+<p>A平台兼容迭代小版本，开启参数。<br/>
+当开启该参数时，兼容 GUC 参数配置为 behavior_compat_options='display_leading_zero, end_month_calculate, plstmt_implicit_savepoint, truncate_numeric_tail_zero, char_coerce_compat, rownum_type_compat, aformat_null_test, aformat_regexp_match, <strong>disable_rewrite_nesttable</strong>, compat_cursor, allow_procedure_compile_check, plsql_security_definer, proc_outparam_override, proc_implicit_for_loop_variable, dynamic_sql_compat, proc_outparam_transfer_length, varray_compat, tableof_elem_constraints, current_sysdate, plsql_rollback_keep_user, enable_bpcharlikebpchar_compare, show_full_error_lineno, enable_crosstype_integer_operator, forbid_package_function_with_prefix, enable_case_when_alias, time_constexpr_compact, enable_use_ora_timestamptz, forbid_skip_tableof_empty_str_elem, sys_function_without_brackets' 的所有行为，具体请参见平台和客户端兼容性章节。<br/>
+兼容 GUC 参数配置为 a_format_copy_version='s1' 的所有行为，具体请参见平台和客户端兼容性节。<br/>
+兼容 GUC 参数配置为 a_format_date_timestamp=on 的所有行为，具体请参见平台和客户端兼容性章节。<br/>
+兼容配置项为 s6 时的所有行为。<br/>
+JDBC 驱动连接数据库的场景，若需要设置该参数，需同步更新 JDBC 驱动。</p>
+</blockquote>
+<p>也就是说，<code>s7</code> <strong>等价于一次性把上面这 29 个 token 全部打开</strong>（<code>disable_rewrite_nesttable</code> 是其中第 9 个），并叠加 s6 及以前的所有行为、<code>a_format_copy_version='s1'</code>、<code>a_format_date_timestamp=on</code>。26.861.0 文档里 <code>a_format_dev_version</code> 的默认值写的就是 <code>"s7"</code>，所以 <strong>507 新装实例天然处于"重写被禁用"的状态</strong>；本文的 506 集群是 <code>s6</code>，默认值以 <code>show a_format_dev_version</code> 为准。</p>
+<p>同一页还给出了 <code>behavior_compat_options</code> 的新装默认值：</p>
+<blockquote>
+<p>新安装的数据库："forbid_package_function_with_prefix,enable_bpcharlikebpchar_compare,enable_crosstype_integer_operator,forbid_skip_tableof_empty_str_elem"。</p>
+</blockquote>
+<p>这个默认值里<strong>没有</strong> <code>disable_rewrite_nesttable</code>——s7 打开的行为不会写进 <code>behavior_compat_options</code> 的显示值。这就是"不显式设置、值却生效"的来源，也是为什么用 <code>show behavior_compat_options</code> 判断不了语义。</p>
+<p>来源（公网可访问，HCS 版"平台和客户端兼容性"）：<a href="https://doc.hcs.huawei.com/db/zh-cn/gaussdbqlh/26.861.0/rf-cent/gaussdb-56-0542.html">https://doc.hcs.huawei.com/db/zh-cn/gaussdbqlh/26.861.0/rf-cent/gaussdb-56-0542.html</a>；企业版同文（需账号）：<a href="https://support.huawei.com/enterprise/zh/doc/EDOC1100576239/88238f0b/Tool%20Reference-68.htm">https://support.huawei.com/enterprise/zh/doc/EDOC1100576239/88238f0b/Tool%20Reference-68.htm</a>。506 的 <code>s7</code> 条目引自 506 离线文档，清单与上述一致。</p>
+<p>同时，华为云 UGO 的官方文档在"GaussDB Oracle 兼容模式"的推荐 GUC 配置里，直接把 <code>disable_rewrite_nesttable</code> 放进了 A 兼容的 <code>behavior_compat_options</code> 标准推荐值：</p>
+<pre><code class="language-text">behavior_compat_options='bind_procedure_searchpath,...,disable_rewrite_nesttable,...,tableof_elem_constraints,...'
+</code></pre>
+<p>来源：<a href="https://support.huaweicloud.com/usermanual-ugo/ugo_conv_01_0002.html">https://support.huaweicloud.com/usermanual-ugo/ugo_conv_01_0002.html</a></p>
+<p><strong>本机验证（506.0.0.SPC0100，118 dn_6002）：</strong></p>
+<p>当前集群是 <code>a_format_version=10c</code>、<code>a_format_dev_version=s6</code>。只把会话切到 s7、不碰 <code>behavior_compat_options</code>：<code>show behavior_compat_options</code> 前后逐字相同，但 <code>pg_type</code> 的呈现已切换成"一跳"语义；<code>typelem</code>、<code>typinput</code> 与执行计划见 5.8。</p>
+<p>结论：</p>
+<ol>
+<li>506 离线文档与 507 在线表 5 的 <code>s7</code> 定义一致，均含 <code>disable_rewrite_nesttable</code>；506 SPC0100 上切换 s7 后，<code>pg_type</code> 的呈现与之一致（5.8）。</li>
+<li>这个效果<strong>不反映在 GUC 的显示值里</strong>，<code>show behavior_compat_options</code> 看不出变化。</li>
+<li><strong>507 新装（默认 s7）不会出现本文的 UNION ALL 问题</strong>；本文的 506 集群处于 s6，所以复现了本文现象；把 506 会话切到 s7 后现象反转（见 5.8）。</li>
+</ol>
+<h3 id="57-怎么判断手里这个库属于哪种语义">5.7 怎么判断手里这个库属于哪种语义</h3>
+<pre><code class="language-sql">show a_format_version;        -- 通常是 10c
+show a_format_dev_version;    -- s6 或 s7
+</code></pre>
+<p>再用一条 table of 类型查询确认（不要只看 GUC 文本）：</p>
+<pre><code class="language-sql">create type probe_e as (a int, b int);
+create type probe_t as table of probe_e;
+
+-- 一跳：拿到 composite 说明重写被禁用（s7/开启 GUC）；拿到 _probe_e 说明重写在生效（s6）
+select t.typname as type_name, e.typname as elem_type, e.typtype as elem_typtype
+from pg_type t join pg_type e on e.oid = t.typelem
+where t.typname = 'probe_t';
+
+drop type probe_t;
+drop type probe_e;
+</code></pre>
+<h3 id="58-开关前后对照同一条-sql-的-typelem-与执行计划">5.8 开关前后对照：同一条 SQL 的 <code>typelem</code> 与执行计划</h3>
+<p>环境：506.0.0.SPC0100，<code>a_format_dev_version=s6</code>，库 postgres（OID 由实例分配，换实例数值会变）。建两个固定名字的类型：</p>
+<pre><code class="language-sql">create type ty_nl_demo as (a int, b int);
+create type tyt_nl_demo as table of ty_nl_demo;
+</code></pre>
+<p>用同一条 SQL 按类型名查：</p>
+<pre><code class="language-sql">select t.typname, t.typelem as typelem_oid,
+       t.typelem::regtype as typelem_regtype,
+       t.typinput::regproc as typinput
+from pg_type t where t.typname = 'tyt_nl_demo';
+</code></pre>
+<table><thead><tr><th>会话状态</th><th><code>typelem</code> OID</th><th><code>typelem::regtype</code></th><th><code>typinput</code></th></tr></thead><tbody><tr><td>默认（重写生效）</td><td>491648</td><td><code>ty_nl_demo[]</code></td><td><code>array_in</code></td></tr><tr><td><code>set behavior_compat_options='disable_rewrite_nesttable'</code></td><td>491649</td><td><code>ty_nl_demo</code></td><td><code>nesttable_in</code></td></tr><tr><td><code>set a_format_dev_version='s7'</code>（<code>behavior_compat_options</code> 为空）</td><td>491649</td><td><code>ty_nl_demo</code></td><td><code>nesttable_in</code></td></tr></tbody></table>
+<p>491648 是元素类型的数组类型（<code>_ty_nl_demo</code>），491649 是堆里真正存的元素 composite；后两种状态与 <code>COPY pg_type TO STDOUT</code> 的物理值一致。也就是说：同一条语句、同一个对象，开关与否 <code>typelem</code> 指向的是两个不同的 OID，<code>typinput</code> 也从 <code>nesttable_in</code> 被呈现成 <code>array_in</code>。</p>
+<p>执行计划（同一条查询）。默认（重写生效）：</p>
+<pre><code class="language-text"> Index Scan using pg_type_typname_nsp_index on pg_type "__UNNAME_PGTYPE__"
+   Index Cond: (typname = 'tyt_nl_demo'::name)
+ Index Scan using pg_type_oid_index on pg_type  [1, SubPlan 1]
+   Index Cond: (oid = "__UNNAME_PGTYPE__".typelem)
+</code></pre>
+<p>开启 <code>disable_rewrite_nesttable</code>（或 506 的 s7）：</p>
+<pre><code class="language-text"> Index Scan using pg_type_typname_nsp_index on pg_type t
+   Index Cond: (typname = 'tyt_nl_demo'::name)
+</code></pre>
+<p>两跳查询（<code>t.typelem → tmp.typelem → e</code>）的对照：</p>
+<table><thead><tr><th>上下文</th><th>默认（重写生效）</th><th>开启 GUC / 506 的 s7</th></tr></thead><tbody><tr><td>根 SELECT</td><td>1 行</td><td>0 行</td></tr><tr><td>顶层 UNION ALL</td><td>0 行</td><td>0 行</td></tr></tbody></table>
+<p>默认时根 SELECT 的 1 行来自重写：<code>t.typelem</code> 被替换成数组类型，<code>tmp</code> 落在数组上、<code>e</code> 才落到元素 composite。同一个查询放进 UNION ALL 后，计划变成 <code>Append</code> 下两段普通 Nested Loop（分别扫 <code>pg_type t/tmp/e</code>，没有 <code>__UNNAME_PGTYPE__</code>、没有 <code>SubPlan</code>），重写消失，所以 0 行。开启 GUC 后物理上只有一跳，两跳写法在根 SELECT 上也是 0 行，必须改成一跳（9.2）或用 9.3 的兼容写法。</p>
+<p>清理：<code>drop type tyt_nl_demo cascade; drop type ty_nl_demo cascade;</code></p>
+<h3 id="59-附带说明驱动侧的-proc_outparam_override-识别">5.9 附带说明：驱动侧的 <code>proc_outparam_override</code> 识别</h3>
+<p>s7 除了关闭 pg_type 重写，语义上还等价于打开一组 <code>behavior_compat_options</code> token，其中包含 <code>proc_outparam_override</code>；这些隐式 token 不会写回 <code>show behavior_compat_options</code> 的显示值。JDBC 驱动靠 ParameterStatus 里的 <code>behavior_compat_options</code> 字面值判断是否发送 outparam 扩展，所以当该参数本身不含这个 token（例如被清空）时，服务端的 s7 语义和驱动判断就会脱节。506 驱动（<code>6.0.0-htrunk4</code>）只认字面 token，507 驱动（<code>6.0.0-htrunk8</code>）补了 <code>a_format_version=10c &amp;&amp; a_format_dev_version&gt;=7</code> 的兜底。</p>
+<p>在 506 SPC0100 上实测（A 兼容，s7 会话、<code>behavior_compat_options</code> 为空）：带 OUT 参数的 CallableStatement 用 506 驱动报 <code>ERROR: Function ... does not exist</code>，换 507 驱动同一调用返回正常；注册 table of 出参时 506 驱动直接抛 <code>NOT_IMPLEMENTED</code>。这是 pg_type 主线之外的另一处 s7 驱动差异，一并记在这里。</p>
+<p>注意适用条件：506 SPC0100 默认的 <code>behavior_compat_options</code> 列表本身已经包含 <code>proc_outparam_override</code>，不清空它时 506 驱动在 s7 下也能正常工作；上面的失败只出现在列表不含该 token 的会话（例如显式置空，或现场把 GUC 改成别的值）。</p>
+<h3 id="510-用-opengauss-的-jdbc-驱动连-gaussdb">5.10 用 openGauss 的 JDBC 驱动连 GaussDB</h3>
+<p>本节数据来自 openGauss 官方 <code>opengauss-jdbc-5.0.0_20230708.jar</code>（驱动类 <code>org.opengauss.Driver</code>）连 506 SPC0100 的 A 兼容库。它和内核自带的 <code>gaussdbjdbc.jar</code> 是两套代码，下面的结论只对 5.0.0 这个版本负责。</p>
+<p>连接本身没有障碍：URL 必须写成 <code>jdbc:opengauss://host:port/db</code>，5.0.0 的 <code>Driver</code> 只接受这个前缀，换成 <code>jdbc:postgresql://</code> 时 <code>DriverManager</code> 会报找不到驱动。建连时驱动会执行 <code>select datcompatibility from pg_database where datname=?</code> 和 <code>select version()</code>，506 都满足（A 库返回 <code>A</code>，version 含 <code>GaussDB Kernel</code>），普通查询和带 <code>OUT int</code> 的 CallableStatement 可以正常用（默认会话的 <code>behavior_compat_options</code> 已含 <code>proc_outparam_override</code>）。</p>
+<p>问题在类型缓存。5.0.0 的 <code>TypeInfoCache</code> 判断数组只认 <code>SELECT typinput='array_in'::regproc, typtype FROM pg_type WHERE typname=?</code>，取元素用 <code>t.typelem=e.oid</code> 只跟一跳，没有 <code>typtype='o'</code> 分支。同一个 <code>tyt_nl_og</code>（oid 491728）实测：</p>
+<table><thead><tr><th>会话</th><th>JDBC 看到的 <code>pg_type</code> 行</th><th><code>getSQLType("tyt_nl_og")</code></th><th><code>getPGArrayElement(491728)</code></th></tr></thead><tbody><tr><td>默认（重写开）</td><td><code>typelem=491725</code>（<code>_ty_nl_og</code>）、<code>typinput=array_in</code></td><td><code>2003</code></td><td><code>491725</code>，即 <code>_ty_nl_og</code>（数组类型）</td></tr><tr><td><code>a_format_dev_version=s7</code></td><td><code>typelem=491726</code>（<code>ty_nl_og</code>）、<code>typinput=nesttable_in</code></td><td><code>1111</code></td><td><code>491726</code>，即 composite</td></tr></tbody></table>
+<p>重写开时它把 nesttable 当数组，而且只跟一跳，元素被认成数组类型 <code>_ty_nl_og</code>；s7 下 <code>array_in</code> 判断落空，退成 <code>1111</code>。也就是说，驱动拿到的元素 OID 和 SQL 类型直接取决于内核是否重写，5.0.0 自己没有任何兜底。</p>
+<p>作为对照，GaussDB 自家驱动（506 <code>6.0.0-htrunk4</code>、507 <code>6.0.0-htrunk8</code>）的 <code>TypeInfoCache</code> 专门兼容了这两种呈现：单类型解析的 SQL 是 <code>SELECT typinput, typtype FROM pg_type WHERE typname=?</code>，<code>typinput</code> 为 <code>array_in</code> 或 <code>nesttable_in</code> 都按 <code>2003</code> 处理；取元素时在 <code>working_version_num&gt;=92820</code> 下走带 <code>CASE</code> 的 SQL——<code>typtype='o'</code> 且其元素不是数组（即重写关闭时 <code>typelem</code> 指向 composite）时，用该 composite 的 <code>typarray</code> 折回数组类型，否则直接用 <code>typelem</code>。506 的 <code>working_version_num()</code> 实测为 95499，走的是新分支。按这条 SQL 推演，同一个 <code>getPGArrayElement(491728)</code>，GaussDB 驱动在重写开和 s7 下都返回 <code>491725</code>（<code>_ty_nl_og</code>），openGauss 5.0.0 则分别返回 <code>491725</code> 和 <code>491726</code>。代码位置：506 <code>TypeInfoCache.java:176</code>、<code>:461</code>，507 同名文件 <code>:179</code>、<code>:475</code>（507 包名为 <code>com.huawei.gauss200</code>）。另有一处不一致：<code>DatabaseMetaData.getTypeInfo()</code> 会触发 <code>preCacheSQLTypes()</code>，那条整表扫描只认 <code>array_in</code>，s7 下预缓存里的 nesttable 仍会落到 <code>1111</code>。</p>
+<p>OUT 参数上，5.0.0 同样没有 <code>a_format_dev_version</code> 兜底，只看 <code>behavior_compat_options</code> 字面 token 和库的 <code>datcompatibility</code>。把 <code>behavior_compat_options</code> 置空再开 <code>a_format_dev_version=s7</code>，<code>OUT int</code> 调用报 <code>ERROR: Function nl_og_test.f_nl_og(integer) does not exist</code>（与 506 自家驱动一致），默认列表含 token 时则正常。nesttable 出参用 <code>registerOutParameter(3, Types.OTHER)</code>：重写开的会话报驱动侧类型不匹配（<code>java.sql.Types=2003 ... 1111</code>），s7 会话返回 <code>org.opengauss.util.PGobject</code>，值为 <code>{"(1,a)","(2,b)"}</code> 文本；<code>registerOutParameter(int,int,String)</code> 在源码里只接 <code>STRUCT(2002)</code>，其它类型直接 <code>NOT_IMPLEMENTED</code>。</p>
+<p>结论：普通 SQL 和标量出参用 openGauss 驱动没问题；碰到 nesttable 的元数据、出参，或者要用 s7，优先用与内核配套的 <code>gaussdbjdbc.jar</code>。openGauss 后续版本是否补上 <code>typtype='o'</code> 分支，本文未验证。</p>
+<p>清理：本轮测试用的用户、schema、类型、函数已全部删除，残留计数为 0。</p>
+<hr/>
+<h2 id="6-为什么设计成这样">6. 为什么设计成这样</h2>
+<p>华为给出的解释（摘要）：</p>
+<ul>
+<li>503.0.0 版本为了满足 O 兼容场景下数组相关调用的性能诉求，把集合类型的底层形态改成了"真数组"，<code>typelem</code> 只存一跳；</li>
+<li>旧客户端/驱动/存量 SQL 仍按三层链理解，于是选择在<strong>读 <code>pg_type</code> 时</strong>动态补出旧形态，而不是在 DDL 时写两套元数据；</li>
+<li>这也是为什么 JDBC 等驱动的兼容性只需要改内核读侧，不需要动存储。</li>
+</ul>
+<p>所以这个重写本质是<strong>兼容层</strong>：物理层是新的，视图层是旧的，切换点是查询的根语句形态。</p>
+<hr/>
+<h2 id="7-这类元数据查询的常见使用场景">7. 这类元数据查询的常见使用场景</h2>
+<p>下面这些场景都会直接或间接地"按两跳/三跳读 <code>pg_type</code>"，也就是本文的雷区：</p>
+<h3 id="71-迁移评估与对象清点oracle--gaussdb">7.1 迁移评估与对象清点（Oracle → GaussDB）</h3>
+<p>评估工具、迁移脚本喜欢一次性统计"库里有多少自定义类型、哪些是集合类型、元素类型是什么、被哪些表/包引用"。为了减少往返，常把多个 catalog 查询拼成一个 <code>UNION ALL</code> 批量下发：</p>
+<pre><code class="language-sql">select 'domain' as kind, count(*) from pg_type where typtype='d'
+union all
+select 'composite', count(*) from pg_type where typtype='c'
+union all
+select 'table_of', count(*) from pg_type t
+  join pg_type e on e.oid = t.typelem
+  where t.typtype='o' and e.typtype='c';
+</code></pre>
+<p>第三段在批量上下文里恒为 0，评估报告会得出"没有嵌套表类型"的错误结论。</p>
+<h3 id="72-驱动与-orm-读取类型元数据">7.2 驱动与 ORM 读取类型元数据</h3>
+<p>JDBC/ODBC/.NET 驱动在实现 <code>DatabaseMetaData.getColumns</code>、<code>SQLColumns</code> 一类接口时，会自行查询 <code>pg_type</code>/<code>information_schema</code> 解析列类型，把 OID 映射成类型名。有的实现会把多张系统表的查询合并成 UNION 一次取回。若其中涉及 <code>pg_type.typelem</code> 的解析，读到的就是数组层而不是集合层，OID 会被解释成"数组类型"，下游 ORM 可能把 <code>TABLE OF</code> 列当普通数组处理。</p>
+<h3 id="73-ddl-反解--逻辑备份类工具">7.3 DDL 反解 / 逻辑备份类工具</h3>
+<p>要把一个类型重建出来，工具需要判断 <code>typtype='o'</code> 并找到元素类型，才能生成 <code>CREATE TYPE x IS TABLE OF y</code>。经典写法就是两跳 join <code>pg_type</code>。这类查询一旦被放进"整库导出"的批量 SELECT、CTAS 中间表或视图里，集合类型会被静默漏掉，导出的 DDL 不完整。</p>
+<h3 id="74-库内巡检视图--监控指标">7.4 库内巡检视图 / 监控指标</h3>
+<p>DBA 常把"全库自定义类型清单"固化成视图或定时 CTAS。如果视图定义里用了 UNION ALL（比如把 domain、composite、table of 三类拼在一起展示），视图查询恒为 0 行，监控上看起来"一切正常"。</p>
+<h3 id="75-升级版本对比评估">7.5 升级/版本对比评估</h3>
+<p>升级前后各跑一遍同一份统计脚本，如果脚本是批量 UNION ALL 形态，前后都是 0，会误判"前后都没有集合类型"，掩盖真实差异。</p>
+<h3 id="76-应用侧元数据缓存">7.6 应用侧元数据缓存</h3>
+<p>夜间任务一次性把类型拓扑落到元数据表（CTAS / INSERT SELECT），落成空表后被下游缓存消费；因为没有报错，问题往往在业务功能异常后才被发现。</p>
+<h3 id="77-共同特征">7.7 共同特征</h3>
+<ul>
+<li>查询本身正确（在 SQL 客户端里单独跑能出结果）；</li>
+<li>被嵌入"根语句不是纯 SELECT"的上下文：批量 <code>UNION ALL</code>、CTAS、<code>INSERT ... SELECT</code>、视图、UPDATE 子查询；</li>
+<li>失败方式是<strong>静默的</strong>：0 行、0 行插入、NULL，不报错。</li>
+</ul>
+<hr/>
+<h2 id="8-判定与排查方法">8. 判定与排查方法</h2>
+<h3 id="81-先确认实例语义s6-还是-s7且是-506-还是-507">8.1 先确认实例语义（s6 还是 s7，且是 506 还是 507）</h3>
+<p><code>show a_format_dev_version</code>，再用 5.7 的一跳查询验证元素类型是 composite 还是数组。这一步决定了你看到的是"该有结果却是 0 行"，还是"按老写法查不到"。版本也要一起看：506 离线文档与 507 官方表 5 的 <code>s7</code> 定义一致（29 项，含 <code>disable_rewrite_nesttable</code>），但不能只看 s6/s7 两个字，仍建议用 5.7 的查询确认实例的实际呈现。</p>
+<h3 id="82-看计划">8.2 看计划</h3>
+<p>对可疑查询执行 <code>explain (costs off)</code>，出现下面任一特征即说明重写生效；反之则没有：</p>
+<pre><code class="language-text">pg_type "__UNNAME_PGTYPE__"
+CASE WHEN (("__UNNAME_PGTYPE__".typinput)::oid = 402::oid) THEN (SubPlan 1) ELSE "__UNNAME_PGTYPE__".typelem END
+</code></pre>
+<p><code>UNION ALL</code> 的批量查询计划里通常只有 <code>Seq Scan on pg_type</code> 和普通的 <code>Hash Cond: (tmp.typelem = e.oid)</code>。</p>
+<h3 id="83-对比物理元数据">8.3 对比物理元数据</h3>
+<p><code>COPY</code> 整行输出绕过分析器，可以直接看到堆里的值：</p>
+<pre><code class="language-sql">copy pg_type to stdout;
+</code></pre>
+<p>对比同一类型在 <code>COPY</code> 与 <code>SELECT</code> 下的 <code>typelem</code>/<code>typinput</code>：不一致就说明重写在起作用。</p>
+<h3 id="84-同一查询换个上下文对比">8.4 同一查询换个上下文对比</h3>
+<p>同一条 SQL：单独执行 vs 放进业务的 UNION ALL/CTAS/视图。行数从 N 变成 0，基本可锁定本文所述问题。</p>
+<h3 id="85-用单条-select-校验">8.5 用单条 SELECT 校验</h3>
+<p>把可疑的批量查询拆出来单独执行（或包一层子查询），看结果是否恢复。</p>
+<hr/>
+<h2 id="9-规避与修复">9. 规避与修复</h2>
+<h3 id="91-包一层子查询最小改动已验证">9.1 包一层子查询（最小改动，已验证）</h3>
+<pre><code class="language-sql">select * from (
+    select ... union all select ...
+) s;
+</code></pre>
+<p>实测由 0 行恢复为 2 行。视图定义里同样有效：<code>create view v as select * from (&lt;union all&gt;) s;</code>，视图查询返回 2 行（对照组不包子查询的视图为 0 行）。</p>
+<h3 id="92-会话内关闭重写并改用一跳查询">9.2 会话内关闭重写，并改用一跳查询</h3>
+<pre><code class="language-sql">set behavior_compat_options = 'disable_rewrite_nesttable';
+
+select t.typname, e.typname as elem_type
+from pg_type t
+join pg_type e on e.oid = t.typelem
+where t.typtype = 'o' and e.typtype = 'c';
+</code></pre>
+<p>注意：</p>
+<ul>
+<li>506 上如果实例是 <code>a_format_dev_version=s7</code>，重写同样被隐式禁用（506 离线文档的 s7 清单含 <code>disable_rewrite_nesttable</code>，本机验证见 5.8），不需要再 <code>SET</code>，直接写一跳即可；507 新装默认 s7，清单相同；</li>
+<li>该 <code>SET</code> 是整体替换 token 列表，会话结束后 <code>reset behavior_compat_options;</code>；</li>
+<li>开启后两跳查询会变 0 行（<code>typelem</code> 只剩一跳），必须同步改 SQL。实测对照：</li>
+</ul>
+<table><thead><tr><th>会话</th><th>一跳查询得到的元素类型</th><th><code>typtype</code></th></tr></thead><tbody><tr><td>默认（未开启）</td><td><code>_nl_doc_e</code>（数组）</td><td>b</td></tr><tr><td>开启 <code>disable_rewrite_nesttable</code></td><td><code>nl_doc_e</code>（composite）</td><td>c</td></tr></tbody></table>
+<h3 id="93-与模式无关的健壮写法推荐给工具类代码">9.3 与模式无关的健壮写法（推荐给工具类代码）</h3>
+<p>用 <code>left join</code> 加一层判断，在"重写生效 / 不生效 / 开了 GUC"三种上下文里都能拿到元素类型：</p>
+<pre><code class="language-sql">select t.typname,
+       case when tmp.typtype = 'b' then e.typname else tmp.typname end as elem_type
+from pg_type t
+left join pg_type tmp on tmp.oid = t.typelem
+left join pg_type e   on e.oid   = tmp.typelem
+where t.typtype = 'o';
+</code></pre>
+<p>实测均返回 <code>nl_doc_t | nl_doc_e</code>：</p>
+<ul>
+<li>根 SELECT、默认 GUC（s6）；</li>
+<li>根 UNION ALL、默认 GUC（s6）；</li>
+<li>根 SELECT、显式开启 <code>disable_rewrite_nesttable</code>；</li>
+<li>506 上的 <code>a_format_dev_version=s7</code>（506 离线文档的 s7 清单含 <code>disable_rewrite_nesttable</code>，本机验证见 5.8；507 为同一清单）。</li>
+</ul>
+<h3 id="94-不要在建类型时处理元数据">9.4 不要在建类型时"处理"元数据</h3>
+<p><code>disable_rewrite_nesttable</code> <strong>不影响</strong> <code>CREATE TYPE ... IS TABLE OF ...</code> 写入的元数据。在开启与未开启的会话里分别建类型，<code>COPY pg_type TO STDOUT</code> 出来的物理行完全一致（<code>typtype='o'</code>、<code>typinput=nesttable_in</code>、<code>typelem=元素 composite</code>、<code>typarray=自身数组</code>）。所以不需要也不应该在 DDL 阶段做任何规避。</p>
+<h3 id="95-工具批处理侧的建议">9.5 工具/批处理侧的建议</h3>
+<ul>
+<li>元数据查询尽量拆成独立的单条 SELECT，不要和别的 catalog 查询拼 UNION ALL；</li>
+<li>必须批量时，给 <code>pg_type</code> 部分套子查询；</li>
+<li>定时任务落元数据表时，落表后校验行数（本例中 <code>INSERT 0 0</code> 与 <code>INSERT 0 1</code> 都能一眼看出）；</li>
+<li>视图里固化统计结果时，避免在定义中用 UNION ALL，或套子查询。</li>
+</ul>
+<hr/>
+<h2 id="10-结论">10. 结论</h2>
+<ol>
+<li>这不是 SQL 写错了，而是 <code>pg_type</code> 的<strong>读时兼容重写</strong>只覆盖根语句为 SELECT 的场景。</li>
+<li>在重写生效的语义下（s6 且未设 GUC），<code>UNION ALL</code>/CTAS/INSERT/视图/UPDATE 子查询等形态会静默丢失重写，两跳元数据查询返回 0 行或写入空结果。</li>
+<li><code>disable_rewrite_nesttable</code> 控制读侧呈现，不影响 DDL 写入的物理元数据。</li>
+<li><code>a_format_dev_version=s7</code> 会隐式打开 <code>disable_rewrite_nesttable</code>，且不体现在 <code>show behavior_compat_options</code> 里：507 的新装默认就是 s7；506 离线文档的 s7 条目与 507 在线表 5 一致（29 个 token，含 <code>disable_rewrite_nesttable</code>），本机 506 验证同样关闭重写。此时现象相反：按老三层链写的查询返回 0 行，需要改成一跳写法或 9.3 的健壮写法。</li>
+<li>最稳的处理：需要批量/落表/建视图时，给 <code>pg_type</code> 查询套一层子查询；工具代码用 9.3 的健壮写法可以同时兼容 s6/s7 的各种开关状态；排查时先 <code>show a_format_dev_version</code>，再用一条 table of 查询看 <code>typelem</code>，最后看 <code>EXPLAIN</code> 里有没有 <code>__UNNAME_PGTYPE__</code> 与 <code>CASE ... = 402</code>。</li>
+<li>驱动侧附带：s7 在服务端等价于打开 <code>proc_outparam_override</code>，但这些隐式 token 不会出现在 <code>show behavior_compat_options</code> 里；当会话的 <code>behavior_compat_options</code> 本身不含该 token（例如被显式置空）时，506 驱动只认字面 token，s7 下 CallableStatement 出参会走错分支，507 驱动用 <code>a_format_dev_version&gt;=7</code> 兜底，切 s7 需同步换驱动。openGauss 官方 5.0.0 驱动同样只认字面 token，且其 <code>TypeInfoCache</code> 只跟一跳 <code>typelem</code>、不识别 <code>typtype='o'</code>，处理 nesttable 元数据或 s7 场景应改用与内核配套的 <code>gaussdbjdbc.jar</code>。</li>
+</ol>
+<hr/>
+<h2 id="附录-a完整复现脚本可直接执行">附录 A：完整复现脚本（可直接执行）</h2>
+<blockquote>
+<p>脚本为纯 ASCII，执行后会自行清理，末尾校验残留为 0。</p>
+</blockquote>
+<pre><code class="language-sql">set client_min_messages=warning;
+
+select version() as ver;
+show behavior_compat_options;
+
+drop table if exists nl_doc_tab;
+drop type if exists nl_doc_t;
+drop type if exists nl_doc_e;
+create type nl_doc_e as (a int, b int);
+create type nl_doc_t as table of nl_doc_e;
+
+-- presented metadata (two hops)
+select t.typname as type_name, t.typtype, t.typinput,
+       tmp.typname as hop1, e.typname as hop2, e.typtype as hop2_typtype
+from pg_type t
+join pg_type tmp on tmp.oid = t.typelem
+join pg_type e on e.oid = tmp.typelem
+where t.typname = 'nl_doc_t';
+
+-- A: single statement
+select t.typname
+from pg_type t
+join pg_namespace n on n.oid = t.typnamespace
+join pg_type tmp on tmp.oid = t.typelem
+join pg_type e on e.oid = tmp.typelem
+   and t.typtype = 'o'
+   and e.typtype = 'c';
+
+-- B: union all
+select t.typname
+from pg_type t
+join pg_namespace n on n.oid = t.typnamespace
+join pg_type tmp on tmp.oid = t.typelem
+join pg_type e on e.oid = tmp.typelem
+   and t.typtype = 'o'
+   and e.typtype = 'c'
+union all
+select t.typname
+from pg_type t
+join pg_namespace n on n.oid = t.typnamespace
+join pg_type tmp on tmp.oid = t.typelem
+join pg_type e on e.oid = tmp.typelem
+   and t.typtype = 'o'
+   and e.typtype = 'c';
+
+-- C: wrapped
+select s.typname from (
+    select t.typname
+    from pg_type t
+    join pg_type tmp on tmp.oid = t.typelem
+    join pg_type e on e.oid = tmp.typelem
+       and t.typtype = 'o'
+       and e.typtype = 'c'
+    union all
+    select t.typname
+    from pg_type t
+    join pg_type tmp on tmp.oid = t.typelem
+    join pg_type e on e.oid = tmp.typelem
+       and t.typtype = 'o'
+       and e.typtype = 'c'
+) s;
+
+-- D: plans
+explain (costs off)
+select t.typname from pg_type t
+join pg_type tmp on tmp.oid = t.typelem
+join pg_type e on e.oid = tmp.typelem;
+
+explain (costs off)
+select t.typname from pg_type t
+join pg_type tmp on tmp.oid = t.typelem
+join pg_type e on e.oid = tmp.typelem
+union all
+select t.typname from pg_type t
+join pg_type tmp on tmp.oid = t.typelem
+join pg_type e on e.oid = tmp.typelem;
+
+-- E: GUC on, one hop / two hops
+set behavior_compat_options = 'disable_rewrite_nesttable';
+select t.typname
+from pg_type t
+join pg_type tmp on tmp.oid = t.typelem
+join pg_type e on e.oid = tmp.typelem
+   and t.typtype = 'o'
+   and e.typtype = 'c';
+
+select t.typname as type_name, e.typname as elem_type
+from pg_type t
+join pg_type e on e.oid = t.typelem
+where t.typname = 'nl_doc_t';
+set behavior_compat_options = '';
+
+-- cleanup
+drop type if exists nl_doc_t;
+drop type if exists nl_doc_e;
+select count(*) as residue from pg_type where typname like 'nl\_doc\_%';
+</code></pre>
+<p>物理元数据对照（需要另起一次会话，先建类型再读）：</p>
+<pre><code class="language-sql">copy pg_type to stdout;
+</code></pre>
+<p>用 <code>awk -F'\t'</code> 按列位过滤即可，<code>pg_type</code> 前 14 列顺序为：<br/>
+<code>typname, typnamespace, typowner, typlen, typbyval, typtype, typcategory, typispreferred, typisdefined, typdelim, typrelid, typelem, typarray, typinput</code>。</p>
+<h2 id="附录-b本次实测的原始输出摘要">附录 B：本次实测的原始输出摘要</h2>
+<pre><code class="language-text"># 呈现层（两跳）
+type_name | typtype | typinput | hop1      | hop2     | hop2_typtype
+nl_doc_t  | o       | array_in | _nl_doc_e | nl_doc_e | c
+
+# 物理层（COPY 整行）
+nl_doc_e | typtype=c | typrelid=491591 | typelem=0      | typarray=491592 | typinput=record_in
+_nl_doc_e| typtype=b | typrelid=0      | typelem=491593 | typarray=0      | typinput=array_in
+nl_doc_t | typtype=o | typrelid=0      | typelem=491593 | typarray=491594 | typinput=nesttable_in
+_nl_doc_t| typtype=b | typrelid=0      | typelem=491595 | typarray=0      | typinput=array_in
+
+# 查询结果
+A 单条 SELECT                       -&gt; 1 行
+B 顶层 UNION ALL                    -&gt; 0 行
+C 子查询包裹                        -&gt; 2 行
+CTAS 单条                           -&gt; INSERT 0 1
+CTAS UNION ALL                      -&gt; INSERT 0 0
+INSERT ... SELECT 单条              -&gt; INSERT 0 0
+INSERT ... SELECT UNION ALL         -&gt; INSERT 0 0
+CREATE VIEW AS 单条                 -&gt; 视图查询 1 行
+CREATE VIEW AS UNION ALL            -&gt; 视图查询 0 行
+CREATE VIEW AS (子查询包裹 UNION ALL) -&gt; 视图查询 2 行
+UPDATE SET = (子查询)               -&gt; 列值 NULL
+
+# s7 隐式生效（506 SPC0100 实测；同一会话，未设置 behavior_compat_options）
+a_format_version = 10c, a_format_dev_version = s6 (初始)
+  两跳根 SELECT      -&gt; 1 行
+  一跳                -&gt; _nl_s7_e (typtype=b, 数组)
+set a_format_version='10c'; set a_format_dev_version='s7';
+  show behavior_compat_options -&gt; 与切换前逐字相同
+  两跳根 SELECT      -&gt; 0 行
+  一跳                -&gt; nl_s7_e (typtype=c, composite)
+
+# 开关前后对照（5.8，ty_nl_demo/tyt_nl_demo）
+默认（重写生效）        typelem=491648 (ty_nl_demo[])  typinput=array_in
+  explain             pg_type "__UNNAME_PGTYPE__" + [1, SubPlan 1]
+disable_rewrite_nesttable typelem=491649 (ty_nl_demo)  typinput=nesttable_in
+  explain             普通 Index Scan on pg_type t
+506 s7（空 behavior_compat_options） 同 disable：typelem=491649, nesttable_in
+  两跳根 SELECT       s6=1 行 / s7=0 行
+  两跳顶层 UNION ALL  s6=0 行 / s7=0 行
+
+# 会话参数
+enable_nestloop = off, enable_hashjoin = on, enable_mergejoin = off
+behavior_compat_options 当前值中不含 disable_rewrite_nesttable
+（s7 下该 token 同样不出现在显示值中，但行为已生效）
+</code></pre>
+<blockquote>
+<p>行数口径：每张表/每种类型在测试库中只有本次创建的 1 个嵌套表类型，所以"1 行"即"命中 1 个类型"，"2 行"是两个 UNION ALL 分支各命中 1 次。若库中存在其他嵌套表类型，数字会相应增加，但"单条有、UNION ALL 没有"的对比关系不变。</p>
+</blockquote>
+<hr/>
+<blockquote>
+<p>博主大呼：原来GaussDB是这么解决的嘛，之前我们自己做openGauss商业发行版的时候，也准备把两跳改成一跳，但是我明确提出了风险，所有周边驱动和ORM框架都可能会出问题，没想到还能从重写对pg_type的查询来解决。但目前看来，GaussDB的这个处理还是不完整，只对select根语句做了重写。</p>
+</blockquote>
+
+</div>
+</article>
+    </div>
+    
+    <div style="margin-top: 2em;">
+        
+        <a class="tag" href="../../tags/gaussdb/">gaussdb</a>
+        
+    </div>
+    
+</article>
+<div style="margin-top: 3em; display: flex; justify-content: space-between;">
+    
+    <a href="../gaussdb-b-mode-merge-invalid-column-reference-insert-values-collation-mismatch/">&larr; 【GaussDB】B模式MERGE报Invalid column reference in the INSERT VALUES Clause，根因其实是列字符序不一致</a>
+    
+    
+    <a href="../gaussdb-timestamp-as-text-pointer-multicolumn-stats-join-planner-crash/">【GaussDB】 timestamp 被当成 text 指针：多列统计连接查询规划期崩溃深度分析 &rarr;</a>
+    
+</div>
+
+        </div>
+    </main>
+    <footer>
+        <div class="container">
+            <p>&copy; 2021-2026 DA-技术分享-静态站 &middot; Powered by <a href="https://halo.run" target="_blank">Halo</a> &middot; Static Mirror</p>
+            <p>湘ICP备2021015376号</p>
+        </div>
+    </footer>
+</body>
+</html>

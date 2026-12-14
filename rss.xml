@@ -6,6 +6,36 @@
     <description/>
     <language>zh-CN</language>
     <item>
+      <title>【GaussDB】DBeaver GaussDB 增强版发布</title>
+      <link>https://www.darkathena.top/archives/gaussdb-dbeaver-gaussdb-zeng-qiang-ban-fa-bu</link>
+      <description>【GaussDB】DBeaver GaussDB 增强版发布 https://github.com/huaweicloud-samples/database-gaussdb-ecosystem/releases/tag/dbeaver-gaussdb-26.1.5-20261204 盯这个仓库好久了</description>
+      <pubDate>Sat, 12 Dec 2026 09:20:19 +0000</pubDate>
+    </item>
+    <item>
+      <title>【GaussDB】B模式MERGE报Invalid column reference in the INSERT VALUES Clause，根因其实是列字符序不一致</title>
+      <link>https://www.darkathena.top/archives/gaussdb-b-mode-merge-invalid-column-reference-insert-values-collation-mismatch</link>
+      <description>【GaussDB】B模式MERGE报Invalid column reference in the INSERT VALUES Clause，根因其实是列字符序不一致 背景 最近在客户现场碰到一个挺阴的报错，库是GaussDB集中式，B兼容模式，每天批量用MERGE INTO把临时表往月份历史表里合</description>
+      <pubDate>Sat, 12 Dec 2026 09:14:32 +0000</pubDate>
+    </item>
+    <item>
+      <title>【GaussDB】嵌套表类型（TABLE OF）的 pg_type 元数据重写与 UNION ALL 静默失效</title>
+      <link>https://www.darkathena.top/archives/gaussdb-table-of-pg-type-metadata-rewrite-union-all-silent-failure</link>
+      <description>【GaussDB】嵌套表类型（TABLE OF）的 pg_type 元数据重写与 UNION ALL 静默失效 本文基于 GaussDB Kernel 506.0.0.SPC0100 的实测结果整理，所有数字均标注了环境与口径。 测试时间：2026-12-01；节点：192.168.163.118:</description>
+      <pubDate>Tue, 01 Dec 2026 15:06:54 +0000</pubDate>
+    </item>
+    <item>
+      <title>【GaussDB】 timestamp 被当成 text 指针：多列统计连接查询规划期崩溃深度分析</title>
+      <link>https://www.darkathena.top/archives/gaussdb-timestamp-as-text-pointer-multicolumn-stats-join-planner-crash</link>
+      <description>【GaussDB】 timestamp 被当成 text 指针：多列统计连接查询规划期崩溃深度分析 问题单号：DTS2026092934074 影响版本：GaussDB 506.0.0.SPC0100 / 506.0.0.SPC0500 / 507.0 基线 （505.2.0 不受影响，我只验证了这</description>
+      <pubDate>Tue, 01 Dec 2026 15:06:46 +0000</pubDate>
+    </item>
+    <item>
+      <title>【GaussDB】看我怎么用AI做flowable适配</title>
+      <link>https://www.darkathena.top/archives/gaussdb-how-i-used-ai-agent-to-adapt-flowable</link>
+      <description>【GaussDB】看我怎么用AI-AGENT做flowable适配 背景 Flowable 是一个基于 Java 的开源业务流程管理（BPM）平台，支持 BPMN、CMMN 和 DMN 标准，可用于流程建模、执行、监控与自动化，广泛应用于企业级流程编排与 AI 代理治理。 最近有个 GaussDB </description>
+      <pubDate>Mon, 30 Nov 2026 13:51:29 +0000</pubDate>
+    </item>
+    <item>
       <title>【GaussDB】金融稳定版ustore匿名块循环膨胀:insert为什么不复用delete掉的空间</title>
       <link>https://www.darkathena.top/archives/gaussdb-505-2-1-spc0800-ustore-plsql-table-bloat</link>
       <description>【GaussDB】金融稳定版ustore表循环执行匿名块膨胀:insert为什么不复用delete掉的空间 之前我有文章记录了在GaussDB506版本上存在ustore表膨胀的情况，手动执行相同用例在505.2.1SPC0800上没有复现，但是稍微改动下就复现了，但这个版本并没有出现像506版本上</description>
@@ -284,41 +314,6 @@
       <link>https://www.darkathena.top/archives/Issues-and-Solutions-for-Frequent-DROP-CREATE-TABLE-in-PostgreSQL</link>
       <description>【postgresql】频繁 DROP/CREATE TABLE 在 PostgreSQL 中的问题及解决思路 如果某个应用程序设计成了频繁drop table /create table ,而且连的是postgresql数据库，这样有什么问题？在应用程序不改的情况下如何解决这个问题？ 一、核心问题</description>
       <pubDate>Sat, 23 May 2026 08:36:15 +0000</pubDate>
-    </item>
-    <item>
-      <title>用 AI 造工具，而不是聊天——我如何把7亿小米 Mimo Token 花在刀刃上</title>
-      <link>https://www.darkathena.top/archives/Build-Tools-Not-Conversations-How-I-Spent-700M-Free-Xiaomi-Mimo-Tokens</link>
-      <description>用 AI 造工具，而不是聊天——我如何把7亿小米 Mimo Token 花在刀刃上 前言 小米mimo百万亿Token创造者激励计划 ，活动截止到 2026年5月27日16:00 https://100t.xiaomimimo.com/ 我拿了7个亿，不是最高档位，有同事申请到了16个亿。虽然只能用</description>
-      <pubDate>Sat, 23 May 2026 08:35:51 +0000</pubDate>
-      <category>站长工具</category>
-      <category>AI</category>
-    </item>
-    <item>
-      <title>本地模型性能翻倍！qwen3.6-MTP测试</title>
-      <link>https://www.darkathena.top/archives/qwen3.6-mtp-test-refined</link>
-      <description>本地模型性能翻倍！qwen3.6-MTP测试 前言 2026年5月17日，本地模型爱好者们迎来了一个喜大普奔的时刻，llama.cpp 的 #22763 终于合入，这意味着 MTP 正式在 llama.cpp 中可用了。 如果你不知道 MTP 是什么，可以自己去找资料，这里我只说最终效果： MTP </description>
-      <pubDate>Sat, 23 May 2026 08:35:10 +0000</pubDate>
-      <category>AI</category>
-    </item>
-    <item>
-      <title>【GaussDB】讨论下for update游标加锁的设计</title>
-      <link>https://www.darkathena.top/archives/A-Look-at-the-Locking-Design-of-FOR-UPDATE-Cursors-in-GaussDB</link>
-      <description>【GaussDB】讨论下for update游标加锁的设计 背景 在 Oracle 中有一种常见用法：通过存储过程有条件地更新一张或多张表的数据。由于存储过程可能被并发调用，需要加锁防止并发执行。做法是定义一个游标，在查询语句末尾加上 FOR UPDATE，然后 OPEN 这个游标即实现加锁。至于后</description>
-      <pubDate>Thu, 14 May 2026 13:14:50 +0000</pubDate>
-    </item>
-    <item>
-      <title>AI 订阅策略调研报告：各大厂商的定价体系及其变化趋势（2026-05-12）</title>
-      <link>https://www.darkathena.top/archives/AI-Coding-Plans-Subscription-Models-Market-Landscape-20260512</link>
-      <description>AI 订阅策略调研报告：各大厂商的定价体系及其变化趋势（2026-05-12） 数据截至 2026 年 5 月 12 日，基于公开信息整理。各厂商最新旗舰模型见文末附录。 一、海外模型/对话厂商 1. OpenAI（ChatGPT） OpenAI 的订阅体系经历了从"免费 + 单一付费"到"多层分级</description>
-      <pubDate>Thu, 14 May 2026 13:14:17 +0000</pubDate>
-      <category>AI</category>
-    </item>
-    <item>
-      <title>告别束缚，自由飞翔：copilot-local 让 GitHub Copilot CLI 用上你自己的模型</title>
-      <link>https://www.darkathena.top/archives/copilot-cli-local</link>
-      <description>告别束缚，自由飞翔：copilot-local 让 GitHub Copilot CLI 用上你自己的模型 你是否遇到过这样的困境：想用 GitHub Copilot CLI，却被官方模型限制、网络环境卡脖子、或者 API 额度不够用？现在，一个轻量级开源工具 copilot-local 彻底解决了</description>
-      <pubDate>Wed, 06 May 2026 13:53:04 +0000</pubDate>
-      <category>AI</category>
     </item>
   </channel>
 </rss>

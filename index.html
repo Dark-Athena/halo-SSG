@@ -144,9 +144,59 @@
             
 <div class="page-header">
     <h1>最新文章</h1>
-    <p>共 282 篇文章</p>
+    <p>共 287 篇文章</p>
 </div>
 <ul class="post-list">
+    
+    <li>
+        <a class="title" href="archives/gaussdb-dbeaver-gaussdb-zeng-qiang-ban-fa-bu/">【GaussDB】DBeaver GaussDB 增强版发布</a>
+        
+        <span class="date">2026-12-12</span>
+        
+        
+        <div class="excerpt">【GaussDB】DBeaver GaussDB 增强版发布 https://github.com/huaweicloud-samples/database-gaussdb-ecosystem/releases/tag/dbeaver-ga...</div>
+        
+    </li>
+    
+    <li>
+        <a class="title" href="archives/gaussdb-b-mode-merge-invalid-column-reference-insert-values-collation-mismatch/">【GaussDB】B模式MERGE报Invalid column reference in the INSERT VALUES Clause，根因其实是列字符序不一致</a>
+        
+        <span class="date">2026-12-12</span>
+        
+        
+        <div class="excerpt">【GaussDB】B模式MERGE报Invalid column reference in the INSERT VALUES Clause，根因其实是列字符序不一致 背景 最近在客户现场碰到一个挺阴的报错，库是GaussDB集中式，B兼容...</div>
+        
+    </li>
+    
+    <li>
+        <a class="title" href="archives/gaussdb-table-of-pg-type-metadata-rewrite-union-all-silent-failure/">【GaussDB】嵌套表类型（TABLE OF）的 pg_type 元数据重写与 UNION ALL 静默失效</a>
+        
+        <span class="date">2026-12-01</span>
+        
+        
+        <div class="excerpt">【GaussDB】嵌套表类型（TABLE OF）的 pg_type 元数据重写与 UNION ALL 静默失效 本文基于 GaussDB Kernel 506.0.0.SPC0100 的实测结果整理，所有数字均标注了环境与口径。 测试时间：...</div>
+        
+    </li>
+    
+    <li>
+        <a class="title" href="archives/gaussdb-timestamp-as-text-pointer-multicolumn-stats-join-planner-crash/">【GaussDB】 timestamp 被当成 text 指针：多列统计连接查询规划期崩溃深度分析</a>
+        
+        <span class="date">2026-12-01</span>
+        
+        
+        <div class="excerpt">【GaussDB】 timestamp 被当成 text 指针：多列统计连接查询规划期崩溃深度分析 问题单号：DTS2026092934074 影响版本：GaussDB 506.0.0.SPC0100 / 506.0.0.SPC0500 /...</div>
+        
+    </li>
+    
+    <li>
+        <a class="title" href="archives/gaussdb-how-i-used-ai-agent-to-adapt-flowable/">【GaussDB】看我怎么用AI做flowable适配</a>
+        
+        <span class="date">2026-11-30</span>
+        
+        
+        <div class="excerpt">【GaussDB】看我怎么用AI-AGENT做flowable适配 背景 Flowable 是一个基于 Java 的开源业务流程管理（BPM）平台，支持 BPMN、CMMN 和 DMN 标准，可用于流程建模、执行、监控与自动化，广泛应用于企...</div>
+        
+    </li>
     
     <li>
         <a class="title" href="archives/gaussdb-505-2-1-spc0800-ustore-plsql-table-bloat/">【GaussDB】金融稳定版ustore匿名块循环膨胀:insert为什么不复用delete掉的空间</a>
@@ -296,56 +346,6 @@
         
         
         <div class="excerpt">拒绝Docker Desktop-在win11上运行docker容器的替代方案 背景 在Windows上用docker的，应该都知道Docker Desktop这个软件，但是很多人没注意的是，Docker Desktop并不是完全免费的软件...</div>
-        
-    </li>
-    
-    <li>
-        <a class="title" href="archives/3-ways-to-query-oracle-data-in-duckdb/">【DuckDB】在DuckDB中查询ORACLE的数据的三种方式</a>
-        
-        <span class="date">2026-09-17</span>
-        
-        
-        <div class="excerpt">【DuckDB】在DuckDB中查询ORACLE的数据的三种方式 背景 DuckDB出来好多年了（2019~xxxx），早就有了查mysql和postgresql数据库的插件，但是对于查ORACLE，却一直只能通过odbc转，用着很不方便。...</div>
-        
-    </li>
-    
-    <li>
-        <a class="title" href="archives/gaussdb-transcation-async-commit-delay-clean-issues/">【GaussDB】内核事务异步提交（延迟清理）相关问题记录</a>
-        
-        <span class="date">2026-09-15</span>
-        
-        
-        <div class="excerpt">【GaussDB】内核事务异步提交（延迟清理）相关问题记录 背景 【GaussDB】会话里出现大量idle in transaction状态的问题排查 【GaussDB】排查一起ustore表在存储过程里膨胀的问题 谁能联想到,上面这两个问...</div>
-        
-    </li>
-    
-    <li>
-        <a class="title" href="archives/gaussdb-an-ustore-table-bloat-in-plsql/">【GaussDB】排查一起ustore表在存储过程里膨胀的问题</a>
-        
-        <span class="date">2026-09-15</span>
-        
-        
-        <div class="excerpt">【GaussDB】排查一起ustore表在存储过程里膨胀的问题 背景 最近客户测试环境一台单机的GaussDB变成了只读，检查发现是磁盘使用率超过85%了，然后去数据库里查，发现有一张六十几万行的表占到了五百多GB。 环境信息: kylin...</div>
-        
-    </li>
-    
-    <li>
-        <a class="title" href="archives/chinamobile-wutongdb-panweiolap-first-study/">中国移动梧桐数据库（磐维OLAP）初上手</a>
-        
-        <span class="date">2026-09-14</span>
-        
-        
-        <div class="excerpt">中国移动梧桐数据库（磐维OLAP）初上手 背景 最近我收到了一批关于中国移动梧桐数据库的学习资料。 大概看了下，和GP很像，然后有很多oushudb的痕迹，但是有些文档又称其为磐维数据库。网上搜了下，原来梧桐数据库是中国移动和偶数联合研发，...</div>
-        
-    </li>
-    
-    <li>
-        <a class="title" href="archives/mysql-PIPES_AS_CONCAT-performance-test-report/">【MySQL】PIPES_AS_CONCAT-性能影响分析验证报告</a>
-        
-        <span class="date">2026-09-05</span>
-        
-        
-        <div class="excerpt">MySQL sql_mode=PIPES_AS_CONCAT 性能影响分析验证报告 测试日期：2026-09-03 测试人：DarkAthena 更新：2026-09-03 补充 §5.7（|| 链式拼接展开方式的源码与实验验证）、§5.8...</div>
         
     </li>
     

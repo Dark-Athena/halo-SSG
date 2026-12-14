@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>【GaussDB】DBeaver GaussDB 增强版发布 - DA-技术分享-静态站</title>
+    <meta name="description" content="【GaussDB】DBeaver GaussDB 增强版发布 https://github.com/huaweicloud-samples/database-gaussdb-ecosystem/releases/tag/dbeaver-gaussdb-26.1.5-20261204 盯这个仓库好久了">
+    <link rel="alternate" type="application/rss+xml" title="DA-技术分享-静态站 RSS" href="../../rss.xml">
+    <style>
+        :root {
+            --bg: #fff;
+            --text: #1a1a2e;
+            --text-secondary: #666;
+            --accent: #0066cc;
+            --accent-hover: #0052a3;
+            --border: #e5e7eb;
+            --code-bg: #f6f8fa;
+            --header-bg: #f8f9fa;
+            --max-width: 900px;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #1a1a2e;
+                --text: #e0e0e0;
+                --text-secondary: #aaa;
+                --accent: #4da6ff;
+                --accent-hover: #80bfff;
+                --border: #333;
+                --code-bg: #2a2a3e;
+                --header-bg: #16213e;
+            }
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.7;
+            min-height: 100vh;
+        }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { color: var(--accent-hover); text-decoration: underline; }
+        .container { max-width: var(--max-width); margin: 0 auto; padding: 0 20px; }
+        header {
+            background: var(--header-bg);
+            border-bottom: 1px solid var(--border);
+            padding: 16px 0;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        header .container { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+        .site-title { font-size: 1.3em; font-weight: 700; color: var(--text); }
+        .site-title:hover { text-decoration: none; color: var(--text); }
+        nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        nav a {
+            color: var(--text-secondary);
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 0.9em;
+            transition: background 0.2s;
+        }
+        nav a:hover { background: var(--border); color: var(--text); text-decoration: none; }
+        main { padding: 30px 0; min-height: 60vh; }
+        footer {
+            border-top: 1px solid var(--border);
+            padding: 20px 0;
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 0.85em;
+        }
+        footer a { color: var(--text-secondary); }
+        h1 { font-size: 1.8em; margin-bottom: 0.5em; line-height: 1.3; }
+        h2 { font-size: 1.4em; margin: 1.5em 0 0.5em; padding-bottom: 0.3em; border-bottom: 1px solid var(--border); }
+        h3 { font-size: 1.2em; margin: 1.2em 0 0.4em; }
+        pre {
+            background: var(--code-bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 16px;
+            overflow-x: auto;
+            font-size: 0.9em;
+            line-height: 1.5;
+        }
+        code {
+            font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+            font-size: 0.9em;
+        }
+        :not(pre) > code {
+            background: var(--code-bg);
+            padding: 2px 6px;
+            border-radius: 3px;
+        }
+        img { max-width: 100%; height: auto; border-radius: 4px; }
+        table { border-collapse: collapse; width: 100%; margin: 1em 0; }
+        th, td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; }
+        th { background: var(--header-bg); font-weight: 600; }
+        blockquote {
+            border-left: 4px solid var(--accent);
+            padding: 8px 16px;
+            margin: 1em 0;
+            color: var(--text-secondary);
+            background: var(--header-bg);
+        }
+        .tag { display: inline-block; background: var(--code-bg); border: 1px solid var(--border); padding: 2px 10px; border-radius: 12px; font-size: 0.85em; margin: 2px; }
+        .tag:hover { background: var(--border); text-decoration: none; }
+        .meta { color: var(--text-secondary); font-size: 0.9em; margin-bottom: 1em; }
+        .meta span { margin-right: 16px; }
+        .post-list { list-style: none; }
+        .post-list li { padding: 12px 0; border-bottom: 1px solid var(--border); }
+        .post-list .date { color: var(--text-secondary); font-size: 0.85em; min-width: 100px; display: inline-block; }
+        .post-list .title { font-size: 1.05em; }
+        .excerpt { color: var(--text-secondary); font-size: 0.9em; margin-top: 4px; }
+        .category-header { margin: 2em 0 0.5em; font-weight: 600; }
+        .page-header { margin-bottom: 1.5em; }
+        .page-header p { color: var(--text-secondary); margin-top: 0.3em; }
+        .back-link { display: inline-block; margin-bottom: 1em; font-size: 0.9em; }
+        @media (max-width: 768px) {
+            header .container { flex-direction: column; align-items: flex-start; }
+            nav { gap: 4px; }
+            nav a { padding: 3px 6px; font-size: 0.82em; }
+            h1 { font-size: 1.5em; }
+            .post-list .date { display: block; margin-bottom: 2px; }
+        }
+    </style>
+    
+</head>
+<body>
+    <header>
+        <div class="container">
+            <a class="site-title" href="../../">DA-技术分享-静态站</a>
+            <nav>
+                <a href="../../">首页</a>
+                <a href="../">文章归档</a>
+                <a href="../../tags/">标签</a>
+                <a href="../../moments/">记事本</a>
+                <a href="../../online-tools/">在线工具</a>
+                <a href="../../CV/">关于我</a>
+            </nav>
+        </div>
+    </header>
+    <main>
+        <div class="container">
+            
+<a class="back-link" href="../">&larr; 返回文章列表</a>
+<article>
+    <h1>【GaussDB】DBeaver GaussDB 增强版发布</h1>
+    <div class="meta">
+        
+        <span>2026-12-12</span>
+        
+        <span>4 阅读</span>
+        
+    </div>
+    <div class="post-body">
+        <article class="joe_detail__article animated fadeIn center-img line-numbers">
+<div id="post-inner">
+
+<h1 id="gaussdbdbeaver-gaussdb-增强版发布">【GaussDB】DBeaver GaussDB 增强版发布</h1>
+<p><a href="https://github.com/huaweicloud-samples/database-gaussdb-ecosystem/releases/tag/dbeaver-gaussdb-26.1.5-20261204">https://github.com/huaweicloud-samples/database-gaussdb-ecosystem/releases/tag/dbeaver-gaussdb-26.1.5-20261204</a></p>
+<p>盯这个仓库好久了，首次发布(20261021)的时候，只支持麒麟操作系统，而且还有不少BUG，当时我判定为暂时还不能推荐给客户用，但12月4号的这个版本，我能放心大胆推荐给客户了。</p>
+<p>个人觉得这次发布有几个亮点：</p>
+<ol>
+<li>支持M兼容模式库的连接及对象显示</li>
+<li>支持存储过程、函数、包的调试</li>
+</ol>
+<p>版本号锁在了26.1.5，除了GaussDB的连接类型外，没在显眼的位置额外加任何GaussDB的字样，最快的识别是不是GaussDB增强版的方式是，点帮助，看有没有“GaussDB 调试诊断”的字样（仅限这次发布的，之后的不确定会不会移除）</p>
+<p>另外，文档上的所有截图都是linux版的，windows上到底如何，我就来实测一下。</p>
+<h2 id="连接m模式库">连接M模式库</h2>
+<ul>
+<li>dbeaver原版</li>
+</ul>
+<p><img alt="image-xaci.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-xaci.png" srcset="../../upload/image-xaci.png?width=1600 1600w, ../../upload/image-xaci.png?width=800 800w, ../../upload/image-xaci.png?width=1200 1200w, ../../upload/image-xaci.png?width=400 400w"/><br/>
+连接直接报错。</p>
+<p>就算指定postgres，到里面再切库绕过登录界面的问题，也会存在其他问题，比如看不到表的字段名，看索引会报错（因为key是关键字，作为别名使用要加反引号）。</p>
+<p><img alt="image-lhSq.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-lhSq.png" srcset="../../upload/image-lhSq.png?width=1600 1600w, ../../upload/image-lhSq.png?width=800 800w, ../../upload/image-lhSq.png?width=1200 1200w, ../../upload/image-lhSq.png?width=400 400w"/></p>
+<p><img alt="image-eumm.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-eumm.png" srcset="../../upload/image-eumm.png?width=1600 1600w, ../../upload/image-eumm.png?width=800 800w, ../../upload/image-eumm.png?width=1200 1200w, ../../upload/image-eumm.png?width=400 400w"/></p>
+<ul>
+<li>dbeaver GaussDB 增强版</li>
+</ul>
+<p><img alt="image-xEQl.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-xEQl.png" srcset="../../upload/image-xEQl.png?width=1600 1600w, ../../upload/image-xEQl.png?width=800 800w, ../../upload/image-xEQl.png?width=1200 1200w, ../../upload/image-xEQl.png?width=400 400w"/><br/>
+如图，增强版在连接时多了一个勾选项 "M兼容库",能直接连接成功，不会有报错。看表字段和索引也都正常了</p>
+<p><img alt="image-vZVU.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-vZVU.png" srcset="../../upload/image-vZVU.png?width=1600 1600w, ../../upload/image-vZVU.png?width=800 800w, ../../upload/image-vZVU.png?width=1200 1200w, ../../upload/image-vZVU.png?width=400 400w"/></p>
+<p><img alt="image-AkOd.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-AkOd.png" srcset="../../upload/image-AkOd.png?width=1600 1600w, ../../upload/image-AkOd.png?width=800 800w, ../../upload/image-AkOd.png?width=1200 1200w, ../../upload/image-AkOd.png?width=400 400w"/></p>
+<h2 id="存储过程调试">存储过程调试</h2>
+<p>存储过程调试是我最关心的功能。虽然之前有Mogeaver能连GaussDB进行存储过程调试，但是那毕竟还是要选成MogDB的连接才行，用起来有点别扭。现在终于能选GaussDB的logo连进去了进行调试了。</p>
+<p>有对象失效状态和编译选项了</p>
+<p><img alt="image-wrOh.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-wrOh.png" srcset="../../upload/image-wrOh.png?width=1600 1600w, ../../upload/image-wrOh.png?width=800 800w, ../../upload/image-wrOh.png?width=1200 1200w, ../../upload/image-wrOh.png?width=400 400w"/></p>
+<p>也可以快速定位到错误行<br/>
+<img alt="image-DLeO.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-DLeO.png" srcset="../../upload/image-DLeO.png?width=1600 1600w, ../../upload/image-DLeO.png?width=800 800w, ../../upload/image-DLeO.png?width=1200 1200w, ../../upload/image-DLeO.png?width=400 400w"/></p>
+<p>改对之后，保存，编译成功</p>
+<p><img alt="image-GIlB.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-GIlB.png" srcset="../../upload/image-GIlB.png?width=1600 1600w, ../../upload/image-GIlB.png?width=800 800w, ../../upload/image-GIlB.png?width=1200 1200w, ../../upload/image-GIlB.png?width=400 400w"/></p>
+<p>调试入口如果没有显示，到 "帮助-&gt;产品配置" 里，把 "存储过程调试器" 勾上</p>
+<p><img alt="image-scOW.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-scOW.png" srcset="../../upload/image-scOW.png?width=1600 1600w, ../../upload/image-scOW.png?width=800 800w, ../../upload/image-scOW.png?width=1200 1200w, ../../upload/image-scOW.png?width=400 400w"/></p>
+<p>在存储过程源或者包内的存储过程源页面，会显示上面的瓢虫按钮<br/>
+<img alt="image-pxSt.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-pxSt.png" srcset="../../upload/image-pxSt.png?width=1600 1600w, ../../upload/image-pxSt.png?width=800 800w, ../../upload/image-pxSt.png?width=1200 1200w, ../../upload/image-pxSt.png?width=400 400w"/></p>
+<p>但这里和Mogeaver不一样，Mogeaver直接点瓢虫按钮就可以调试当前存储过程，而这个增强版只能进去后，新建一个调试配置，再找到对应存储过程，可以说还是有点麻烦,尤其在存储过程非常多的时候。</p>
+<p>除此之外，实际调试存储过程的操作和Mogeaver是完全一样的，存储过程、函数、包里的存储过程和包里的函数，都是可以调试的，单步进入、单步跳过、嵌套调用、断点、跟踪变量值等基本功能也都是可以正常使用的。</p>
+<p><img alt="image-vftt.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-vftt.png" srcset="../../upload/image-vftt.png?width=1600 1600w, ../../upload/image-vftt.png?width=800 800w, ../../upload/image-vftt.png?width=1200 1200w, ../../upload/image-vftt.png?width=400 400w"/></p>
+<p><img alt="image-oxoU.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-oxoU.png" srcset="../../upload/image-oxoU.png?width=1600 1600w, ../../upload/image-oxoU.png?width=800 800w, ../../upload/image-oxoU.png?width=1200 1200w, ../../upload/image-oxoU.png?width=400 400w"/></p>
+<p>不再多说，具体操作可参考我之前介绍Mogeaver的文章<br/>
+<a href="https://www.darkathena.top/archives/mogeaver-step-by-step-tutorial#%E4%B8%83-%E8%B0%83%E8%AF%95">https://www.darkathena.top/archives/mogeaver-step-by-step-tutorial#%E4%B8%83-%E8%B0%83%E8%AF%95</a></p>
+<h2 id="其他">其他</h2>
+<p>别被这个组织名"huaweicloud-samples"忽悠了，这个组织的确是华为云官方建的，但组织名至少经历过两次修改</p>
+<blockquote>
+<p>"HuaweiCloudDeveloper" -&gt; "hwc-samples" -&gt; "huaweicloud-samples"</p>
+</blockquote>
+<p>在gitee和gitcode上的HuaweiCloudDeveloper就是其不同步的镜像</p>
+<p>我当时有提问为什么改名，但没人回复，直接被关了，具体参考这个链接：<br/>
+<a href="https://github.com/orgs/huaweicloud-samples/discussions/91">https://github.com/orgs/huaweicloud-samples/discussions/91</a></p>
+<p>不过随后几次和华为云原厂研发的沟通，这个组织里的仓库，他们还是有在维护。但其官方兜底浓度到底如何，就不得而知了。</p>
+
+</div>
+</article>
+    </div>
+    
+    <div style="margin-top: 2em;">
+        
+        <a class="tag" href="../../tags/gaussdb/">gaussdb</a>
+        
+    </div>
+    
+</article>
+<div style="margin-top: 3em; display: flex; justify-content: space-between;">
+    
+    <span></span>
+    
+    
+    <a href="../gaussdb-b-mode-merge-invalid-column-reference-insert-values-collation-mismatch/">【GaussDB】B模式MERGE报Invalid column reference in the INSERT VALUES Clause，根因其实是列字符序不一致 &rarr;</a>
+    
+</div>
+
+        </div>
+    </main>
+    <footer>
+        <div class="container">
+            <p>&copy; 2021-2026 DA-技术分享-静态站 &middot; Powered by <a href="https://halo.run" target="_blank">Halo</a> &middot; Static Mirror</p>
+            <p>湘ICP备2021015376号</p>
+        </div>
+    </footer>
+</body>
+</html>

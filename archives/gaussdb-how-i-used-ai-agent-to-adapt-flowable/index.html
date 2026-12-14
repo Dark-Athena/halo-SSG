@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>【GaussDB】看我怎么用AI做flowable适配 - DA-技术分享-静态站</title>
+    <meta name="description" content="【GaussDB】看我怎么用AI-AGENT做flowable适配 背景 Flowable 是一个基于 Java 的开源业务流程管理（BPM）平台，支持 BPMN、CMMN 和 DMN 标准，可用于流程建模、执行、监控与自动化，广泛应用于企业级流程编排与 AI 代理治理。 最近有个 GaussDB ">
+    <link rel="alternate" type="application/rss+xml" title="DA-技术分享-静态站 RSS" href="../../rss.xml">
+    <style>
+        :root {
+            --bg: #fff;
+            --text: #1a1a2e;
+            --text-secondary: #666;
+            --accent: #0066cc;
+            --accent-hover: #0052a3;
+            --border: #e5e7eb;
+            --code-bg: #f6f8fa;
+            --header-bg: #f8f9fa;
+            --max-width: 900px;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #1a1a2e;
+                --text: #e0e0e0;
+                --text-secondary: #aaa;
+                --accent: #4da6ff;
+                --accent-hover: #80bfff;
+                --border: #333;
+                --code-bg: #2a2a3e;
+                --header-bg: #16213e;
+            }
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.7;
+            min-height: 100vh;
+        }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { color: var(--accent-hover); text-decoration: underline; }
+        .container { max-width: var(--max-width); margin: 0 auto; padding: 0 20px; }
+        header {
+            background: var(--header-bg);
+            border-bottom: 1px solid var(--border);
+            padding: 16px 0;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        header .container { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+        .site-title { font-size: 1.3em; font-weight: 700; color: var(--text); }
+        .site-title:hover { text-decoration: none; color: var(--text); }
+        nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        nav a {
+            color: var(--text-secondary);
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 0.9em;
+            transition: background 0.2s;
+        }
+        nav a:hover { background: var(--border); color: var(--text); text-decoration: none; }
+        main { padding: 30px 0; min-height: 60vh; }
+        footer {
+            border-top: 1px solid var(--border);
+            padding: 20px 0;
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 0.85em;
+        }
+        footer a { color: var(--text-secondary); }
+        h1 { font-size: 1.8em; margin-bottom: 0.5em; line-height: 1.3; }
+        h2 { font-size: 1.4em; margin: 1.5em 0 0.5em; padding-bottom: 0.3em; border-bottom: 1px solid var(--border); }
+        h3 { font-size: 1.2em; margin: 1.2em 0 0.4em; }
+        pre {
+            background: var(--code-bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 16px;
+            overflow-x: auto;
+            font-size: 0.9em;
+            line-height: 1.5;
+        }
+        code {
+            font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+            font-size: 0.9em;
+        }
+        :not(pre) > code {
+            background: var(--code-bg);
+            padding: 2px 6px;
+            border-radius: 3px;
+        }
+        img { max-width: 100%; height: auto; border-radius: 4px; }
+        table { border-collapse: collapse; width: 100%; margin: 1em 0; }
+        th, td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; }
+        th { background: var(--header-bg); font-weight: 600; }
+        blockquote {
+            border-left: 4px solid var(--accent);
+            padding: 8px 16px;
+            margin: 1em 0;
+            color: var(--text-secondary);
+            background: var(--header-bg);
+        }
+        .tag { display: inline-block; background: var(--code-bg); border: 1px solid var(--border); padding: 2px 10px; border-radius: 12px; font-size: 0.85em; margin: 2px; }
+        .tag:hover { background: var(--border); text-decoration: none; }
+        .meta { color: var(--text-secondary); font-size: 0.9em; margin-bottom: 1em; }
+        .meta span { margin-right: 16px; }
+        .post-list { list-style: none; }
+        .post-list li { padding: 12px 0; border-bottom: 1px solid var(--border); }
+        .post-list .date { color: var(--text-secondary); font-size: 0.85em; min-width: 100px; display: inline-block; }
+        .post-list .title { font-size: 1.05em; }
+        .excerpt { color: var(--text-secondary); font-size: 0.9em; margin-top: 4px; }
+        .category-header { margin: 2em 0 0.5em; font-weight: 600; }
+        .page-header { margin-bottom: 1.5em; }
+        .page-header p { color: var(--text-secondary); margin-top: 0.3em; }
+        .back-link { display: inline-block; margin-bottom: 1em; font-size: 0.9em; }
+        @media (max-width: 768px) {
+            header .container { flex-direction: column; align-items: flex-start; }
+            nav { gap: 4px; }
+            nav a { padding: 3px 6px; font-size: 0.82em; }
+            h1 { font-size: 1.5em; }
+            .post-list .date { display: block; margin-bottom: 2px; }
+        }
+    </style>
+    
+</head>
+<body>
+    <header>
+        <div class="container">
+            <a class="site-title" href="../../">DA-技术分享-静态站</a>
+            <nav>
+                <a href="../../">首页</a>
+                <a href="../">文章归档</a>
+                <a href="../../tags/">标签</a>
+                <a href="../../moments/">记事本</a>
+                <a href="../../online-tools/">在线工具</a>
+                <a href="../../CV/">关于我</a>
+            </nav>
+        </div>
+    </header>
+    <main>
+        <div class="container">
+            
+<a class="back-link" href="../">&larr; 返回文章列表</a>
+<article>
+    <h1>【GaussDB】看我怎么用AI做flowable适配</h1>
+    <div class="meta">
+        
+        <span>2026-11-30</span>
+        
+        <span>53 阅读</span>
+        
+    </div>
+    <div class="post-body">
+        <article class="joe_detail__article animated fadeIn center-img line-numbers">
+<div id="post-inner">
+
+<h1 id="gaussdb看我怎么用ai-agent做flowable适配">【GaussDB】看我怎么用AI-AGENT做flowable适配</h1>
+<h2 id="背景">背景</h2>
+<blockquote>
+<p>Flowable 是一个基于 Java 的开源业务流程管理（BPM）平台，支持 BPMN、CMMN 和 DMN 标准，可用于流程建模、执行、监控与自动化，广泛应用于企业级流程编排与 AI 代理治理。</p>
+</blockquote>
+<p>最近有个 <strong>GaussDB</strong> 的项目，客户使用开源的 <strong>Flowable</strong> ，连接到GaussDB出现了一些报错，跑不起来。其实简单来说就是第三方软件没对GaussDB做适配。一般情况下，这种第三方软件会提供方言入口，不同数据库可以自己来加入专属方言，当然有时候也有些例外。不过对于java而言，加个扩展覆盖原本的类是很容易的。</p>
+<p>华为的这种三方生态适配是另外的部门负责，现场的工程师可能不知道流程，所以往往说这是客户的应用问题，与数据库无关，有不少项目就卡着不动了。</p>
+<p>其实现在有AI，这种软件适配，尤其是开源适配，已经非常简单了，GaussDB也提供了开发者版本的数据库安装包下载，自己做个容器镜像，交给agent去跑，完全可以自动把这个适配给完成。甚至因为质量好的开源应用往往有自动化测试套件，所以大部分测试用例都不用额外写了。</p>
+<h2 id="错误日志栈">错误日志栈</h2>
+<pre><code>2026-11-27 10:xx:xx.xxx  WARN xxxxx --- [           main] liquibase.database                       : Unknown database: GaussDB
+2026-11-27 10:xx:xx.xxx  INFO xxxxx --- [           main] liquibase.database                       : Error getting default schema
+
+liquibase.exception.DatabaseException: Error executing SQL call current_schema: [xxx.xxx.xxx.xxx:xxxxx/xxx.xxx.xxx.xxx:8000] ERROR: syntax error at end of input
+  位置：20
+	at liquibase.executor.jvm.JdbcExecutor.execute(JdbcExecutor.java:126) ~[liquibase-core-4.9.1.jar:na]
+	at liquibase.executor.jvm.JdbcExecutor.query(JdbcExecutor.java:161) ~[liquibase-core-4.9.1.jar:na]
+	at liquibase.executor.jvm.JdbcExecutor.query(JdbcExecutor.java:172) ~[liquibase-core-4.9.1.jar:na]
+	at liquibase.executor.jvm.JdbcExecutor.queryForObject(JdbcExecutor.java:180) ~[liquibase-core-4.9.1.jar:na]
+	at liquibase.executor.jvm.JdbcExecutor.queryForObject(JdbcExecutor.java:195) ~[liquibase-core-4.9.1.jar:na]
+	at liquibase.executor.jvm.JdbcExecutor.queryForObject(JdbcExecutor.java:190) ~[liquibase-core-4.9.1.jar:na]
+	at liquibase.database.AbstractJdbcDatabase.getConnectionSchemaName(AbstractJdbcDatabase.java:365) [liquibase-core-4.9.1.jar:na]
+	at liquibase.database.AbstractJdbcDatabase.getDefaultSchemaName(AbstractJdbcDatabase.java:325) [liquibase-core-4.9.1.jar:na]
+	at liquibase.changelog.ChangeLogParameters.&lt;init&gt;(ChangeLogParameters.java:61) [liquibase-core-4.9.1.jar:na]
+	at liquibase.Liquibase.&lt;init&gt;(Liquibase.java:119) [liquibase-core-4.9.1.jar:na]
+	at org.flowable.common.engine.impl.db.LiquibaseBasedSchemaManager.createLiquibaseInstance(LiquibaseBasedSchemaManager.java:189) [flowable-engine-common-6.8.1.jar:6.8.1]
+	at org.flowable.common.engine.impl.db.LiquibaseBasedSchemaManager.schemaCheckVersion(LiquibaseBasedSchemaManager.java:140) [flowable-engine-common-6.8.1.jar:6.8.1]
+	at liquibase.Scope.lambda$child$0(Scope.java:180) ~[liquibase-core-4.9.1.jar:na]
+	at liquibase.Scope.child(Scope.java:189) ~[liquibase-core-4.9.1.jar:na]
+	at liquibase.Scope.child(Scope.java:179) ~[liquibase-core-4.9.1.jar:na]
+	at liquibase.Scope.child(Scope.java:158) ~[liquibase-core-4.9.1.jar:na]
+	at org.flowable.common.engine.impl.db.LiquibaseBasedSchemaManager.runForLiquibase(LiquibaseBasedSchemaManager.java:93) [flowable-engine-common-6.8.1.jar:6.8.1]
+	at org.flowable.common.engine.impl.db.LiquibaseBasedSchemaManager.initSchema(LiquibaseBasedSchemaManager.java:84) [flowable-engine-common-6.8.1.jar:6.8.1]
+	at org.flowable.eventregistry.impl.db.EventDbSchemaManager.initSchema(EventDbSchemaManager.java:36) ~[flowable-event-registry-6.8.1.jar:6.8.1]
+	at org.flowable.eventregistry.impl.cmd.SchemaOperationsEventRegistryEngineBuild.execute(SchemaOperationsEventRegistryEngineBuild.java:29) ~[flowable-event-registry-6.8.1.jar:6.8.1]
+	at org.flowable.eventregistry.impl.cmd.SchemaOperationsEventRegistryEngineBuild.execute(SchemaOperationsEventRegistryEngineBuild.java:24) ~[flowable-event-registry-6.8.1.jar:6.8.1]
+	at org.flowable.common.engine.impl.interceptor.DefaultCommandInvoker.execute(DefaultCommandInvoker.java:22) ~[flowable-engine-common-6.8.1.jar:6.8.1]
+	at org.flowable.common.engine.impl.interceptor.TransactionContextInterceptor.execute(TransactionContextInterceptor.java:53) ~[flowable-engine-common-6.8.1.jar:6.8.1]
+	at org.flowable.common.engine.impl.interceptor.CommandContextInterceptor.execute(CommandContextInterceptor.java:105) ~[flowable-engine-common-6.8.1.jar:6.8.1]
+	at org.flowable.common.spring.SpringTransactionInterceptor.lambda$execute$0(SpringTransactionInterceptor.java:57) ~[flowable-spring-common-6.8.1.jar:6.8.1]
+	at org.springframework.transaction.support.TransactionTemplate.execute(TransactionTemplate.java:140) ~[spring-tx-5.3.31.jar:5.3.31]
+	at org.flowable.common.spring.SpringTransactionInterceptor.execute(SpringTransactionInterceptor.java:57) ~[flowable-spring-common-6.8.1.jar:6.8.1]
+	at org.flowable.common.engine.impl.interceptor.LogInterceptor.execute(LogInterceptor.java:30) ~[flowable-engine-common-6.8.1.jar:6.8.1]
+	at org.flowable.common.engine.impl.cfg.CommandExecutorImpl.execute(CommandExecutorImpl.java:56) ~[flowable-engine-common-6.8.1.jar:6.8.1]
+	at org.flowable.eventregistry.impl.EventRegistryEngineImpl.&lt;init&gt;(EventRegistryEngineImpl.java:47) ~[flowable-event-registry-6.8.1.jar:6.8.1]
+	at org.flowable.eventregistry.impl.EventRegistryEngineConfiguration.buildEventRegistryEngine(EventRegistryEngineConfiguration.java:208) ~[flowable-event-registry-6.8.1.jar:6.8.1]
+	at org.flowable.eventregistry.spring.SpringEventRegistryEngineConfiguration.buildEventRegistryEngine(SpringEventRegistryEngineConfiguration.java:73) ~[flowable-event-registry-spring-6.8.1.jar:6.8.1]
+	at org.flowable.eventregistry.spring.configurator.SpringEventRegistryConfigurator.initEventRegistryEngine(SpringEventRegistryConfigurator.java:57) ~[flowable-event-registry-spring-configurator-6.8.1.jar:6.8.1]
+	at org.flowable.eventregistry.spring.configurator.SpringEventRegistryConfigurator.configure(SpringEventRegistryConfigurator.java:47) ~[flowable-event-registry-spring-configurator-6.8.1.jar:6.8.1]
+	at org.flowable.common.engine.impl.AbstractEngineConfiguration.configuratorsAfterInit(AbstractEngineConfiguration.java:1065) ~[classes/:6.8.1]
+	at org.flowable.app.engine.AppEngineConfiguration.init(AppEngineConfiguration.java:237) ~[flowable-app-engine-6.8.1.jar:6.8.1]
+	at org.flowable.app.engine.AppEngineConfiguration.buildAppEngine(AppEngineConfiguration.java:193) ~[flowable-app-engine-6.8.1.jar:6.8.1]
+	at org.flowable.app.spring.SpringAppEngineConfiguration.buildAppEngine(SpringAppEngineConfiguration.java:66) ~[flowable-app-engine-spring-6.8.1.jar:6.8.1]
+	at org.flowable.app.spring.AppEngineFactoryBean.getObject(AppEngineFactoryBean.java:58) ~[flowable-app-engine-spring-6.8.1.jar:6.8.1]
+	at org.flowable.app.spring.AppEngineFactoryBean.getObject(AppEngineFactoryBean.java:31) ~[flowable-app-engine-spring-6.8.1.jar:6.8.1]
+	at org.springframework.beans.factory.support.FactoryBeanRegistrySupport.doGetObjectFromFactoryBean(FactoryBeanRegistrySupport.java:169) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.FactoryBeanRegistrySupport.getObjectFromFactoryBean(FactoryBeanRegistrySupport.java:101) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractBeanFactory.getObjectForBeanInstance(AbstractBeanFactory.java:1898) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.getObjectForBeanInstance(AbstractAutowireCapableBeanFactory.java:1284) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractBeanFactory.doGetBean(AbstractBeanFactory.java:345) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractBeanFactory.getBean(AbstractBeanFactory.java:208) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.config.DependencyDescriptor.resolveCandidate(DependencyDescriptor.java:276) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.doResolveDependency(DefaultListableBeanFactory.java:1391) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.resolveDependency(DefaultListableBeanFactory.java:1311) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.ConstructorResolver.resolveAutowiredArgument(ConstructorResolver.java:911) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.ConstructorResolver.createArgumentArray(ConstructorResolver.java:788) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.ConstructorResolver.instantiateUsingFactoryMethod(ConstructorResolver.java:536) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.instantiateUsingFactoryMethod(AbstractAutowireCapableBeanFactory.java:1352) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.createBeanInstance(AbstractAutowireCapableBeanFactory.java:1195) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.doCreateBean(AbstractAutowireCapableBeanFactory.java:582) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.createBean(AbstractAutowireCapableBeanFactory.java:542) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractBeanFactory.lambda$doGetBean$0(AbstractBeanFactory.java:335) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.DefaultSingletonBeanRegistry.getSingleton(DefaultSingletonBeanRegistry.java:234) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractBeanFactory.doGetBean(AbstractBeanFactory.java:333) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractBeanFactory.getBean(AbstractBeanFactory.java:208) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.config.DependencyDescriptor.resolveCandidate(DependencyDescriptor.java:276) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.doResolveDependency(DefaultListableBeanFactory.java:1391) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.resolveDependency(DefaultListableBeanFactory.java:1311) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.ConstructorResolver.resolveAutowiredArgument(ConstructorResolver.java:911) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.ConstructorResolver.createArgumentArray(ConstructorResolver.java:788) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.ConstructorResolver.instantiateUsingFactoryMethod(ConstructorResolver.java:536) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.instantiateUsingFactoryMethod(AbstractAutowireCapableBeanFactory.java:1352) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.createBeanInstance(AbstractAutowireCapableBeanFactory.java:1195) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.doCreateBean(AbstractAutowireCapableBeanFactory.java:582) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.createBean(AbstractAutowireCapableBeanFactory.java:542) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractBeanFactory.lambda$doGetBean$0(AbstractBeanFactory.java:335) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.DefaultSingletonBeanRegistry.getSingleton(DefaultSingletonBeanRegistry.java:234) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractBeanFactory.doGetBean(AbstractBeanFactory.java:333) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractBeanFactory.getBean(AbstractBeanFactory.java:208) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.config.DependencyDescriptor.resolveCandidate(DependencyDescriptor.java:276) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.doResolveDependency(DefaultListableBeanFactory.java:1391) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.resolveDependency(DefaultListableBeanFactory.java:1311) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.ConstructorResolver.resolveAutowiredArgument(ConstructorResolver.java:911) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.ConstructorResolver.createArgumentArray(ConstructorResolver.java:788) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.ConstructorResolver.autowireConstructor(ConstructorResolver.java:224) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.autowireConstructor(AbstractAutowireCapableBeanFactory.java:1372) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.createBeanInstance(AbstractAutowireCapableBeanFactory.java:1222) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.doCreateBean(AbstractAutowireCapableBeanFactory.java:582) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.createBean(AbstractAutowireCapableBeanFactory.java:542) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractBeanFactory.lambda$doGetBean$0(AbstractBeanFactory.java:335) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.DefaultSingletonBeanRegistry.getSingleton(DefaultSingletonBeanRegistry.java:234) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractBeanFactory.doGetBean(AbstractBeanFactory.java:333) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractBeanFactory.getBean(AbstractBeanFactory.java:208) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.config.DependencyDescriptor.resolveCandidate(DependencyDescriptor.java:276) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.doResolveDependency(DefaultListableBeanFactory.java:1391) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.resolveDependency(DefaultListableBeanFactory.java:1311) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.ConstructorResolver.resolveAutowiredArgument(ConstructorResolver.java:911) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.ConstructorResolver.createArgumentArray(ConstructorResolver.java:788) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.ConstructorResolver.autowireConstructor(ConstructorResolver.java:224) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.autowireConstructor(AbstractAutowireCapableBeanFactory.java:1372) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.createBeanInstance(AbstractAutowireCapableBeanFactory.java:1222) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.doCreateBean(AbstractAutowireCapableBeanFactory.java:582) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.createBean(AbstractAutowireCapableBeanFactory.java:542) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractBeanFactory.lambda$doGetBean$0(AbstractBeanFactory.java:335) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.DefaultSingletonBeanRegistry.getSingleton(DefaultSingletonBeanRegistry.java:234) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractBeanFactory.doGetBean(AbstractBeanFactory.java:333) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.AbstractBeanFactory.getBean(AbstractBeanFactory.java:208) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.preInstantiateSingletons(DefaultListableBeanFactory.java:955) ~[spring-beans-5.3.31.jar:5.3.31]
+	at org.springframework.context.support.AbstractApplicationContext.finishBeanFactoryInitialization(AbstractApplicationContext.java:929) ~[spring-context-5.3.31.jar:5.3.31]
+	at org.springframework.context.support.AbstractApplicationContext.refresh(AbstractApplicationContext.java:591) ~[spring-context-5.3.31.jar:5.3.31]
+	at org.springframework.boot.SpringApplication.refresh(SpringApplication.java:732) ~[spring-boot-2.7.18.jar:2.7.18]
+	at org.springframework.boot.SpringApplication.refreshContext(SpringApplication.java:409) ~[spring-boot-2.7.18.jar:2.7.18]
+	at org.springframework.boot.SpringApplication.run(SpringApplication.java:308) ~[spring-boot-2.7.18.jar:2.7.18]
+	at org.springframework.boot.test.context.SpringBootContextLoader.loadContext(SpringBootContextLoader.java:136) ~[spring-boot-test-2.7.18.jar:2.7.18]
+	at org.springframework.test.context.cache.DefaultCacheAwareContextLoaderDelegate.loadContextInternal(DefaultCacheAwareContextLoaderDelegate.java:141) ~[spring-test-5.3.31.jar:5.3.31]
+	at org.springframework.test.context.cache.DefaultCacheAwareContextLoaderDelegate.loadContext(DefaultCacheAwareContextLoaderDelegate.java:90) ~[spring-test-5.3.31.jar:5.3.31]
+	at org.springframework.test.context.support.DefaultTestContext.getApplicationContext(DefaultTestContext.java:124) ~[spring-test-5.3.31.jar:5.3.31]
+	at org.springframework.test.context.web.ServletTestExecutionListener.setUpRequestContextIfNecessary(ServletTestExecutionListener.java:190) ~[spring-test-5.3.31.jar:5.3.31]
+	at org.springframework.test.context.web.ServletTestExecutionListener.prepareTestInstance(ServletTestExecutionListener.java:132) ~[spring-test-5.3.31.jar:5.3.31]
+	at org.springframework.test.context.TestContextManager.prepareTestInstance(TestContextManager.java:248) ~[spring-test-5.3.31.jar:5.3.31]
+	at org.springframework.test.context.junit.jupiter.SpringExtension.postProcessTestInstance(SpringExtension.java:138) ~[spring-test-5.3.31.jar:5.3.31]
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.lambda$invokeTestInstancePostProcessors$8(ClassBasedTestDescriptor.java:363) ~[junit-jupiter-engine-5.8.2.jar:5.8.2]
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.executeAndMaskThrowable(ClassBasedTestDescriptor.java:368) ~[junit-jupiter-engine-5.8.2.jar:5.8.2]
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.lambda$invokeTestInstancePostProcessors$9(ClassBasedTestDescriptor.java:363) ~[junit-jupiter-engine-5.8.2.jar:5.8.2]
+	at java.util.stream.ReferencePipeline$3$1.accept(ReferencePipeline.java:193) ~[na:1.8.0_333]
+	at java.util.stream.ReferencePipeline$2$1.accept(ReferencePipeline.java:175) ~[na:1.8.0_333]
+	at java.util.ArrayList$ArrayListSpliterator.forEachRemaining(ArrayList.java:1384) ~[na:1.8.0_333]
+	at java.util.stream.AbstractPipeline.copyInto(AbstractPipeline.java:482) ~[na:1.8.0_333]
+	at java.util.stream.AbstractPipeline.wrapAndCopyInto(AbstractPipeline.java:472) ~[na:1.8.0_333]
+	at java.util.stream.StreamSpliterators$WrappingSpliterator.forEachRemaining(StreamSpliterators.java:312) ~[na:1.8.0_333]
+	at java.util.stream.Streams$ConcatSpliterator.forEachRemaining(Streams.java:743) ~[na:1.8.0_333]
+	at java.util.stream.Streams$ConcatSpliterator.forEachRemaining(Streams.java:742) ~[na:1.8.0_333]
+	at java.util.stream.ReferencePipeline$Head.forEach(ReferencePipeline.java:580) ~[na:1.8.0_333]
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.invokeTestInstancePostProcessors(ClassBasedTestDescriptor.java:362) ~[junit-jupiter-engine-5.8.2.jar:5.8.2]
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.lambda$instantiateAndPostProcessTestInstance$6(ClassBasedTestDescriptor.java:283) ~[junit-jupiter-engine-5.8.2.jar:5.8.2]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.instantiateAndPostProcessTestInstance(ClassBasedTestDescriptor.java:282) ~[junit-jupiter-engine-5.8.2.jar:5.8.2]
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.lambda$testInstancesProvider$4(ClassBasedTestDescriptor.java:272) ~[junit-jupiter-engine-5.8.2.jar:5.8.2]
+	at java.util.Optional.orElseGet(Optional.java:267) ~[na:1.8.0_333]
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.lambda$testInstancesProvider$5(ClassBasedTestDescriptor.java:271) ~[junit-jupiter-engine-5.8.2.jar:5.8.2]
+	at org.junit.jupiter.engine.execution.TestInstancesProvider.getTestInstances(TestInstancesProvider.java:31) ~[junit-jupiter-engine-5.8.2.jar:5.8.2]
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.lambda$prepare$0(TestMethodTestDescriptor.java:102) ~[junit-jupiter-engine-5.8.2.jar:5.8.2]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.prepare(TestMethodTestDescriptor.java:101) ~[junit-jupiter-engine-5.8.2.jar:5.8.2]
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.prepare(TestMethodTestDescriptor.java:66) ~[junit-jupiter-engine-5.8.2.jar:5.8.2]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$prepare$2(NodeTestTask.java:123) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.prepare(NodeTestTask.java:123) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:90) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at java.util.ArrayList.forEach(ArrayList.java:1259) ~[na:1.8.0_333]
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at java.util.ArrayList.forEach(ArrayList.java:1259) ~[na:1.8.0_333]
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.submit(SameThreadHierarchicalTestExecutorService.java:35) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestExecutor.execute(HierarchicalTestExecutor.java:57) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestEngine.execute(HierarchicalTestEngine.java:54) ~[junit-platform-engine-1.8.2.jar:1.8.2]
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:220) ~[junit-platform-launcher-1.3.1.jar:1.3.1]
+	at org.junit.platform.launcher.core.DefaultLauncher.lambda$execute$6(DefaultLauncher.java:188) ~[junit-platform-launcher-1.3.1.jar:1.3.1]
+	at org.junit.platform.launcher.core.DefaultLauncher.withInterceptedStreams(DefaultLauncher.java:202) ~[junit-platform-launcher-1.3.1.jar:1.3.1]
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:181) ~[junit-platform-launcher-1.3.1.jar:1.3.1]
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:128) ~[junit-platform-launcher-1.3.1.jar:1.3.1]
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invokeAllTests(JUnitPlatformProvider.java:150) ~[surefire-junit-platform-2.22.2.jar:2.22.2]
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invoke(JUnitPlatformProvider.java:124) ~[surefire-junit-platform-2.22.2.jar:2.22.2]
+	at org.apache.maven.surefire.booter.ForkedBooter.invokeProviderInSameClassLoader(ForkedBooter.java:384) ~[surefire-booter-2.22.2.jar:2.22.2]
+	at org.apache.maven.surefire.booter.ForkedBooter.runSuitesInProcess(ForkedBooter.java:345) ~[surefire-booter-2.22.2.jar:2.22.2]
+	at org.apache.maven.surefire.booter.ForkedBooter.execute(ForkedBooter.java:126) ~[surefire-booter-2.22.2.jar:2.22.2]
+	at org.apache.maven.surefire.booter.ForkedBooter.main(ForkedBooter.java:418) ~[surefire-booter-2.22.2.jar:2.22.2]
+Caused by: com.huawei.gaussdb.jdbc.util.PSQLException: [xxx.xxx.xxx.xxx:xxxxx/xxx.xxx.xxx.xxx:8000] ERROR: syntax error at end of input
+  位置：20
+	at com.huawei.gaussdb.jdbc.core.v3.QueryExecutorImpl.receiveErrorResponse(QueryExecutorImpl.java:5631) ~[gaussdbjdbc-jdk8-6.0.0-htrunk8.jar:na]
+	at com.huawei.gaussdb.jdbc.core.v3.QueryExecutorImpl.processResults(QueryExecutorImpl.java:4838) ~[gaussdbjdbc-jdk8-6.0.0-htrunk8.jar:na]
+	at com.huawei.gaussdb.jdbc.core.v3.QueryExecutorImpl.execute(QueryExecutorImpl.java:1602) ~[gaussdbjdbc-jdk8-6.0.0-htrunk8.jar:na]
+	at com.huawei.gaussdb.jdbc.core.v3.TracedQueryExecutorImpl.execute(TracedQueryExecutorImpl.java:93) ~[gaussdbjdbc-jdk8-6.0.0-htrunk8.jar:na]
+	at com.huawei.gaussdb.jdbc.jdbc.PgStatement.runQueryExecutor(PgStatement.java:790) ~[gaussdbjdbc-jdk8-6.0.0-htrunk8.jar:na]
+	at com.huawei.gaussdb.jdbc.jdbc.PgStatement.executeInternal(PgStatement.java:741) ~[gaussdbjdbc-jdk8-6.0.0-htrunk8.jar:na]
+	at com.huawei.gaussdb.jdbc.jdbc.PgStatement.execute(PgStatement.java:547) ~[gaussdbjdbc-jdk8-6.0.0-htrunk8.jar:na]
+	at com.huawei.gaussdb.jdbc.jdbc.PgPreparedStatement.executeWithFlags(PgPreparedStatement.java:248) ~[gaussdbjdbc-jdk8-6.0.0-htrunk8.jar:na]
+	at com.huawei.gaussdb.jdbc.jdbc.PgCallableStatement.executeWithFlags(PgCallableStatement.java:197) ~[gaussdbjdbc-jdk8-6.0.0-htrunk8.jar:na]
+	at com.huawei.gaussdb.jdbc.jdbc.PgPreparedStatement.executeQuery(PgPreparedStatement.java:185) ~[gaussdbjdbc-jdk8-6.0.0-htrunk8.jar:na]
+	at com.zaxxer.hikari.pool.ProxyPreparedStatement.executeQuery(ProxyPreparedStatement.java:52) ~[HikariCP-4.0.3.jar:na]
+	at com.zaxxer.hikari.pool.HikariProxyCallableStatement.executeQuery(HikariProxyCallableStatement.java) ~[HikariCP-4.0.3.jar:na]
+	at liquibase.executor.jvm.JdbcExecutor$QueryCallableStatementCallback.doInCallableStatement(JdbcExecutor.java:498) ~[liquibase-core-4.9.1.jar:na]
+	at liquibase.executor.jvm.JdbcExecutor.execute(JdbcExecutor.java:119) ~[liquibase-core-4.9.1.jar:na]
+	... 177 common frames omitted
+Caused by: com.huawei.gaussdb.jdbc.util.GaussDatabaseException: syntax error at end of input
+	at com.huawei.gaussdb.jdbc.core.v3.QueryExecutorImpl.receiveErrorResponse(QueryExecutorImpl.java:5641) ~[gaussdbjdbc-jdk8-6.0.0-htrunk8.jar:na]
+	... 190 common frames omitted
+</code></pre>
+<p>其实从日志里可以看到，是liquibase不认识GaussDB数据库，执行了条<code>call current_schema</code>的sql，GaussDB不支持这个语法，就报错了。liquibase是个开源的数据库脚本版本控制软件，GaussDB的确没做适配。</p>
+<h2 id="提示词">提示词</h2>
+<p>这次我用的qoder，因为不是太难的问题，所以模型指定deepseek-flash 。</p>
+<p>下面是我多轮会话的原样的提示词：</p>
+<blockquote>
+<p>调研一下flowable 连接GaussDB,你可以使用本机的wslc里的gaussdb容器进行测试。另外，有个环境的报错是这样的：（上面的日志）</p>
+</blockquote>
+<blockquote>
+<p>GaussDB 用的M模式</p>
+</blockquote>
+<blockquote>
+<p>我要用GaussDB 官方驱动</p>
+</blockquote>
+<blockquote>
+<p>gs_initdb 时指定 --lower_case_table_names=1 ,可以让M模式写入小写表名 ，你也看一下，如有必要，你可以新建一个容器，后面最好能得到 0或1 都支持的方案</p>
+</blockquote>
+<blockquote>
+<p>帮我整理个文件夹压缩包，含详细分场景的实施手册以及需要的代码文件，我需要拿到内网隔离环境实施</p>
+</blockquote>
+<blockquote>
+<p>你再用507的jdbc驱动测一下 ...\GaussDB V2.0-26.861.0-507\driver\gaussdbjdbc.jar ,如果测试ok，同步更新相关文档</p>
+</blockquote>
+<blockquote>
+<p>启动个flowableUI，跑个流程</p>
+</blockquote>
+<h1 id="flowable-连接-gaussdbm-兼容模式实施手册">Flowable 连接 GaussDB（M 兼容模式）实施手册</h1>
+<blockquote>
+<p>下面的<code>lctn</code> 均指<code>lower_case_table_names</code></p>
+</blockquote>
+<p>适用：GaussDB Kernel 5.6/5.7（A/M/PG 兼容模式的 M 库）、Flowable 6.8.1 与 8.0、GaussDB 官方 JDBC 驱动 <code>com.huawei.gaussdb.jdbc.Driver</code>（506.0.0.b058 与 507 安装包自带 <code>driver/gaussdbjdbc.jar</code> 均已实测）。<br/>
+环境前提：客户端坚持使用官方驱动，不走 PostgreSQL 驱动替换。</p>
+<p>本手册所有结论来自实测（GaussDB Kernel 507.0.T1 + 官方驱动 506.0.0.b058 + JDK 21 + Flowable 6.8.1/8.0.0），关键数字与报错原文均可在第 10 节对照。</p>
+<hr/>
+<h2 id="0-包内容">0. 包内容</h2>
+<pre><code>flowable-gaussdb-deploy-kit/
+├─ 实施手册.md                      本文件
+├─ sql/
+│  ├─ verify.sql                    验收查询
+│  ├─ ui-verify.sql                 官方 UI 验收查询
+│  ├─ flowable-6.8.1-m/             6.8.1 手工建表脚本（16 个文件，45 表）
+│  │  ├─ ORDER.txt                  执行顺序（必须遵守）
+│  │  └─ liquibase-only/            仅自动建表场景需要：Liquibase 锁表
+│  ├─ flowable-8.0-m/               8.0 手工建表脚本（5 个文件，36/45 表）
+│  │  └─ ORDER.txt
+│  └─ ui-6.8.1-m/
+│     └─ liquibase-meta.sql         UI 首启前必须预建的 16 张 Liquibase 元数据表
+├─ src/
+│  ├─ GaussMLiquibaseDatabase.java  M 模式 Liquibase 方言扩展（继承 MySQLDatabase）
+│  ├─ GaussLiquibaseDatabase.java   A/PG 模式扩展（M 模式不要用）
+│  ├─ Probe681.java                 6.8.1 冒烟验证工具
+│  ├─ FlowableRun.java              8.0 冒烟验证工具
+│  ├─ GaussProcessEngineConfiguration.java
+│  └─ Pat.java                      JDBC 元数据大小写探针
+├─ ui/
+│  ├─ adapter.jar                   官方 UI 适配器（已编译，可直接用）
+│  ├─ src/.../GaussMFlowableUiAutoConfiguration.java  8 引擎方言 + Modeler/Admin 映射
+│  ├─ src/.../GaussMLiquibaseDatabase.java            UI 用 Liquibase 方言扩展
+│  ├─ resources/META-INF/           spring.factories 与 Liquibase 服务文件
+│  ├─ build-adapter.sh / .bat       从源码重建 adapter.jar
+│  └─ start-ui.sh / .bat            启动官方 UI 并连 M 库
+├─ resources-m/META-INF/services/liquibase.database.Database       M 用
+├─ resources-apg/META-INF/services/liquibase.database.Database     A/PG 用
+└─ config/
+   ├─ FlowableGaussMConfig.java     Spring Boot 方言配置
+   ├─ application-lctn0-auto.yml    场景一配置
+   └─ application-schema-off.yml    场景二/四配置
+</code></pre>
+<hr/>
+<h2 id="1-先做环境判定">1. 先做环境判定</h2>
+<p>在内网库里先跑（gsql、DAS 或任意客户端）：</p>
+<pre><code class="language-sql">select current_database(), current_schema();
+select datcompatibility from pg_database where datname = current_database();  -- 应为 M
+show lower_case_table_names;                                                 -- 0 或 1
+select sum(case when table_name = upper(table_name) then 1 else 0 end) as upper_cnt,
+       sum(case when table_name = lower(table_name) then 1 else 0 end) as lower_cnt,
+       count(*) as total
+  from information_schema.tables
+ where table_schema = current_schema() and lower(table_name) like 'act%';
+</code></pre>
+<p>判据：</p>
+<table><thead><tr><th>检查项</th><th>含义</th><th>影响</th></tr></thead><tbody><tr><td><code>datcompatibility = M</code></td><td>目标库是 MySQL 兼容模式</td><td>方言必须用 <code>mysql</code>，不能用 <code>postgres</code></td></tr><tr><td><code>lower_case_table_names</code></td><td>0：表名按书写大小写存储；1：一律存小写，SQL 大小写不敏感</td><td>决定能否用自动建表（1 不能）</td></tr><tr><td><code>ACT_*</code> 表大小写</td><td>lctn=0 下应全为大写；lctn=1 下全为小写</td><td>混用要重建库</td></tr><tr><td>驱动</td><td>官方驱动 productName=<code>GaussDB</code>；URL <code>jdbc:gaussdb://</code>；506.0.0.b058 与 507 配套包（pom version <code>6.0.0-htrunk8</code>）行为一致</td><td>Liquibase 不认 GaussDB，需扩展（仅 6.8.1 自动场景）</td></tr><tr><td>端口</td><td>31000 之类若是 DAS/代理，需放行 <code>jdbc:gaussdb://</code> 直连协议</td><td>方案全部要求直连协议可达</td></tr></tbody></table>
+<p>一个关键事实：<strong>lctn=1 只改服务端 SQL 解析，不改 JDBC 元数据查询</strong>。实测同一驱动、同一库：</p>
+<pre><code>lctn=1: getTables("ACT_GE_PROPERTY")=0 行 / "act_ge_property"=1 行 / "ACT_RU_%"=0 行
+lctn=0: getTables("ACT_GE_PROPERTY")=1 行 / "act_ge_property"=0 行 / "ACT_RU_%"=26 行
+</code></pre>
+<p>Flowable 判断"表在不在"走的是元数据，所以 <strong>lctn=1 下不要用 Flowable 自动建表</strong>（细节见第 9 节）。</p>
+<hr/>
+<h2 id="2-方案选择">2. 方案选择</h2>
+<table><thead><tr><th>现场条件</th><th>选用场景</th><th>建表方</th><th>表数</th></tr></thead><tbody><tr><td>6.8.1，lctn=0，允许应用启动时建表</td><td>场景一</td><td>Flowable 自动</td><td>47</td></tr><tr><td>6.8.1，lctn=0 或 1，DBA 统一建表 / 库已存在</td><td>场景二</td><td>手工 SQL</td><td>45</td></tr><tr><td>8.0，lctn=0，允许应用建表</td><td>场景三</td><td>Flowable 自动</td><td>36 或 45</td></tr><tr><td>8.0，lctn=0 或 1，DBA 统一建表</td><td>场景四</td><td>手工 SQL</td><td>36 或 45</td></tr><tr><td>6.8.1 官方 UI（flowable-ui.war），lctn=0，新库</td><td>场景五</td><td>Flowable 自动（UI 与各引擎共 87 表）</td><td>87</td></tr><tr><td>lctn=1，但想自动建表</td><td>不可行</td><td>—</td><td>—</td></tr></tbody></table>
+<p>如果库里的 <code>ACT_*</code> 表已存在且大小写混用（lctn=0 下同时有小写/大写），不要在旧库上改：在新库按场景二/四重建，再迁移业务数据（Flowable 表本身通常不需要保留历史，按项目策略处理）。</p>
+<hr/>
+<h2 id="3-场景一681-自动建表仅-lctn0">3. 场景一：6.8.1 自动建表（仅 lctn=0）</h2>
+<p>适用：新库、lctn=0、希望 Flowable 首次启动自动建 47 张表（含 event registry 的 2 张 Liquibase 表）。</p>
+<h3 id="31-放代码">3.1 放代码</h3>
+<ol>
+<li>把 <code>src/GaussMLiquibaseDatabase.java</code> 放入工程源码目录，<strong>改成你自己的包名</strong>（例如 <code>com.example.flowable</code>）。</li>
+<li>把 <code>resources-m/META-INF/services/liquibase.database.Database</code> 放入 <code>src/main/resources/META-INF/services/</code>，内容改成类的全限定名，例如：</li>
+</ol>
+<pre><code>com.example.flowable.GaussMLiquibaseDatabase
+</code></pre>
+<p>作用：Liquibase 4.9.1 的 <code>DatabaseFactory</code> 按 productName 选实现，原生没有 GaussDB，会退化成 <code>UnsupportedDatabase</code> 并发 <code>call current_schema</code>（M 上报 <code>syntax error at or near "call"</code>）。这个扩展让 Liquibase 用 MySQL 方言（反引号、<code>datetime(3)</code>、<code>longblob</code>）处理 6.8.1 的 event registry changelog。</p>
+<h3 id="32-预建锁表必须">3.2 预建锁表（必须）</h3>
+<p>在目标库先执行 <code>sql/flowable-6.8.1-m/liquibase-only/liquibase-lock.sql</code>。</p>
+<p>原因：Liquibase 判断锁表是否存在时直接 <code>SELECT COUNT(*) FROM FLW_EV_DATABASECHANGELOGLOCK</code>。表不存在时 M 会把事务打成 aborted，而 Liquibase 只在 <code>PostgresDatabase</code> 时回滚，MySQL 分支不回滚，随后 <code>CREATE TABLE ...LOCK</code> 报 <code>current transaction is aborted</code>。</p>
+<p>注意 M 下必须反引号：<code>`LOCKED`</code>。双引号在 M 里是字符串字面量，<code>"LOCKED" BIT(1)</code> 会建表失败。</p>
+<h3 id="33-配置">3.3 配置</h3>
+<p><code>config/application-lctn0-auto.yml</code>：</p>
+<pre><code class="language-yaml">spring:
+  datasource:
+    driver-class-name: com.huawei.gaussdb.jdbc.Driver
+    url: jdbc:gaussdb://HOST:PORT/DBNAME
+    username: USER
+    password: PASSWORD
+flowable:
+  database-schema-update: true
+</code></pre>
+<p>方言用 <code>config/FlowableGaussMConfig.java</code> 里的 <code>EngineConfigurationConfigurer</code> 设成 <code>mysql</code>：</p>
+<pre><code class="language-java">@Bean
+public EngineConfigurationConfigurer&lt;SpringProcessEngineConfiguration&gt; gaussMProcess() {
+    return cfg -&gt; cfg.setDatabaseType("mysql");
+}
+</code></pre>
+<p>starter 没有 <code>flowable.database-type</code> 配置项（只有 catalog/schema/schema-update/history/identity/use-lock 六项），必须走 Configurer。若工程同时启动 App 引擎（CMMN/DMN），App 的 Configurer 也要设 <code>mysql</code>，否则 event registry 的 batch 表会按 postgres 方言建。</p>
+<p>不要设 <code>databaseType=postgres</code>：postgres 脚本里的 <code>bytea</code>、<code>SERIAL/bigserial</code>、<code>TIMESTAMP(3) WITHOUT TIME ZONE</code> 在 M 里全部非法；而且 postgres 方言的 <code>isTablePresent</code> 会把表名转小写，M（lctn=0）存的是大写，直接报 <code>Tables missing for component(s) engine, history</code>。</p>
+<h3 id="34-首次启动与验收">3.4 首次启动与验收</h3>
+<p>首次启动应看到 <code>schemaUpdate</code> 自动建表。验收（<code>sql/verify.sql</code>）：</p>
+<ul>
+<li>表数 47 = 39 ACT（含 9 张 IDM）+ 8 FLW（4 张 event + 2 张 batch + <code>FLW_EV_DATABASECHANGELOG</code> + <code>...LOCK</code>）</li>
+<li><code>FLW_EV_DATABASECHANGELOG</code> 有 3 行</li>
+<li>日志无 <code>Unknown database: GaussDB</code>、无 <code>call current_schema</code></li>
+<li>BPMN 冒烟：部署 → 启动 → 完成任务 → 历史查询</li>
+</ul>
+<p>实测：7.3s 完成建表与冒烟；同库重启（仍 <code>true</code>）成功；改 <code>false</code> 做校验启动也成功。</p>
+<h3 id="35-限制">3.5 限制</h3>
+<ul>
+<li>此场景<strong>只能在 lctn=0</strong> 使用。</li>
+<li>6.8.1 的 starter 默认带 <code>flowable-event-registry</code>，即使只用 BPMN，event registry 也会被拉起并走 Liquibase，所以 3.1/3.2 不能省。</li>
+<li>报错库里如果 <code>FLW_EV_*</code> 一直没建出来，事件/通道功能其实是坏的（<code>schemaCheckVersion</code> 路径会把 <code>call current_schema</code> 异常吞掉，应用照样能起）。</li>
+</ul>
+<hr/>
+<h2 id="4-场景二681-手工建表--database-schema-updateofflctn01-通用">4. 场景二：6.8.1 手工建表 + <code>database-schema-update=off</code>（lctn=0/1 通用）</h2>
+<p>适用：DBA 统一建表、lctn=1、或不想引入自定义 Liquibase 类。</p>
+<h3 id="41-建表">4.1 建表</h3>
+<ol>
+<li>新建 M 兼容空库（<code>create database DBNAME dbcompatibility 'M'</code>）。</li>
+<li>按 <code>sql/flowable-6.8.1-m/ORDER.txt</code> 的顺序执行 16 个脚本，<strong>每个文件单独执行、自动提交</strong>。顺序不能乱：
+<ul>
+<li><code>common.sql</code> 必须第一：其余脚本都会向 <code>ACT_GE_PROPERTY</code> 插入自己的 <code>*.schema.version</code> 行；</li>
+<li><code>engine.sql</code> 依赖 <code>variable.sql</code> 建的 <code>ACT_RU_VARIABLE</code>；</li>
+<li><code>history.sql</code> 依赖各 <code>*.history.sql</code> 的 <code>ACT_HI_*</code>。</li>
+</ul>
+</li>
+<li>结果是 45 张表（39 ACT + 6 FLW）。不要执行 <code>liquibase-only/</code> 下的锁表。</li>
+</ol>
+<p>实测：同一套脚本灌 lctn=0 库得到 45 张全大写表；灌 lctn=1 库得到 45 张全小写表，均无报错。</p>
+<h3 id="42-配置">4.2 配置</h3>
+<p><code>config/application-schema-off.yml</code>：</p>
+<pre><code class="language-yaml">flowable:
+  database-schema-update: "off"
+</code></pre>
+<p>方言同样必须 <code>mysql</code>（<code>FlowableGaussMConfig</code>）。不加引号时 YAML 会把 <code>off</code> 解析成布尔 false，所以写成 <code>"off"</code>。</p>
+<p><code>off</code> 的语义：<code>SchemaOperationsProcessEngineBuild.execute</code> 对值做 equals 链——<code>drop-create</code>/<code>create-drop</code>/<code>create</code> 走建表，<code>false</code> 走版本校验，<code>true</code> 走增量更新，<strong>其它值不命中任何分支，什么都不做</strong>。IDM 引擎、event registry 共用此值，也一起跳过，Liquibase 根本不会被调用。</p>
+<h3 id="43-验收">4.3 验收</h3>
+<ul>
+<li>表数 45；<code>sql/verify.sql</code> 第 2 段</li>
+<li>日志干净：没有 <code>Unknown database</code>、<code>call current_schema</code>、<code>DATABASECHANGELOG</code> 相关输出</li>
+<li>BPMN 冒烟两次（首跑 + 重启）都成功</li>
+</ul>
+<p>实测：lctn=0（首跑 3339ms / 重启 3726ms）与 lctn=1（3604ms / 3619ms）均 SUCCESS，0 ERROR。</p>
+<h3 id="44-注意">4.4 注意</h3>
+<ul>
+<li><code>off</code> 不是文档值，是当前实现的"未知值=不做任何事"。升级 Flowable 前要在测试库复核该行为；若将来改为未知值抛异常，改回 <code>false</code>（仅 lctn=0）或改用场景一。</li>
+<li>启动期不做 schema 校验，代码版本与库结构漂移不会在启动时报出来，只能靠发布流程管控；升级 Flowable 时要手工补 DDL。</li>
+<li>没有 Liquibase 的 <code>DATABASECHANGELOG</code>，不要指望它记录变更历史。</li>
+</ul>
+<hr/>
+<h2 id="5-场景三80-自动建表仅-lctn0">5. 场景三：8.0 自动建表（仅 lctn=0）</h2>
+<p>Flowable 8.0 的 event registry 改为自带 SQL 脚本，<code>call current_schema</code> 和锁表问题从根上消失。8.0 需要 Spring Boot 3.x（SB4 + 8.0 会因 starter 可选依赖缺类起不来）。</p>
+<ul>
+<li>方言仍是 <code>mysql</code>（原因同场景一）。</li>
+<li>lctn=0：新建 M 库 + <code>database-schema-update: true</code>，首次建 36 张表（IDM 关闭）或 45 张（IDM 开启）。</li>
+<li>lctn=1：<strong>首跑能成功</strong>（空库一路建，全小写），但<strong>重启必挂</strong>：<code>Relation "act_ge_property" already exists</code>，后续语句 <code>current transaction is aborted</code>。所以 lctn=1 不要用自动建表。</li>
+<li>不要用 42.7.15 的 pgjdbc：M 上元数据查询直接报 <code>Non-integer constant exists in ORDER BY</code>。</li>
+</ul>
+<hr/>
+<h2 id="6-场景四80-手工建表--offlctn01-通用">6. 场景四：8.0 手工建表 + <code>off</code>（lctn=0/1 通用）</h2>
+<ol>
+<li>新建 M 库。</li>
+<li>按 <code>sql/flowable-8.0-m/ORDER.txt</code> 执行 5 个脚本（common 必须第一）。IDM 关闭时可跳过 <code>05-identity.sql</code>。
+<ul>
+<li>36 张（30 ACT + 6 FLW，IDM 关）或 45 张（IDM 开）。</li>
+</ul>
+</li>
+<li><code>database-schema-update: "off"</code> + <code>databaseType=mysql</code>。</li>
+</ol>
+<p>实测：同一套脚本分别灌 lctn=0/lctn=1 新库（45 表），<code>off</code> 首跑与重启均 SUCCESS、0 ERROR。</p>
+<hr/>
+<h2 id="7-spring-boot-集成要点">7. Spring Boot 集成要点</h2>
+<ol>
+<li><strong>starter 没有 <code>flowable.database-type</code></strong>。只能写 <code>EngineConfigurationConfigurer</code>（见 <code>config/FlowableGaussMConfig.java</code>）。process 与 app 两套引擎都要设；event registry 通过 <code>AbstractEngineConfigurator#initDbProperties</code> 从宿主引擎继承。</li>
+<li><code>META-INF/services/liquibase.database.Database</code> 在打 fat jar 时必须保留。用 maven-shade 时要加 <code>ServicesResourceTransformer</code>；Spring Boot <code>repackage</code> 会保留 <code>BOOT-INF/classes/META-INF/services</code>。</li>
+<li>不要同时注册 M 和 A/PG 两个扩展（<code>GaussMLiquibaseDatabase</code> 与 <code>GaussLiquibaseDatabase</code> 都会命 productName=GaussDB，靠 priority 抢，容易误用）。M 库部署只放 M 的。</li>
+<li>数据源驱动类写 <code>com.huawei.gaussdb.jdbc.Driver</code>，URL 用 <code>jdbc:gaussdb://</code>。openGauss 驱动也能连，但 productName 变 <code>openGauss</code>，Liquibase 仍不认，且 M 的方言问题一个不少。</li>
+<li>历史表里 <code>TENANT_ID_</code> 默认值是空串：A 模式 <code>'' is null</code> 为真，M/PG 为假；Flowable 自身查询实测正常，但你们自己的报表 SQL 要单独回归。</li>
+</ol>
+<hr/>
+<h2 id="8-内网隔离环境的构建与依赖">8. 内网隔离环境的构建与依赖</h2>
+<p>包内只含源码与 SQL，外加一个已编译好的 <code>ui/adapter.jar</code>（约 5 KB，场景五用）。所需第三方依赖（内网 Maven 仓库或本地 <code>~/.m2</code> 必须已有）：</p>
+<ul>
+<li>Flowable 6.8.1（工程原有）：<code>flowable-engine</code>、<code>flowable-spring-boot-starter-process</code>、<code>flowable-event-registry</code>（含 Liquibase 4.9.1 传递依赖）、<code>flowable-idm-engine</code> 等</li>
+<li><code>org.liquibase:liquibase-core:4.9.1</code>（编译 <code>GaussMLiquibaseDatabase</code> 需要）</li>
+<li>GaussDB 官方 JDBC 驱动：<code>com.huaweicloud.gaussdb:gaussdbjdbc:506.0.0.b058</code>，或 GaussDB 507 安装包自带 <code>driver/gaussdbjdbc.jar</code>（pom version <code>6.0.0-htrunk8</code>）。两者在本文全部场景实测一致；注意 507 包的 <code>DatabaseMetaData.getDriverVersion()</code> 返回未展开的模板串（<code>/*$mvn...*/</code>），属打包瑕疵，不影响功能</li>
+<li>构建 JDK：工程当前版本即可；<code>Probe681.java</code>/<code>FlowableRun.java</code> 用了文本块和 <code>String.repeat</code>，需要 JDK 17+（仅验证工具需要，生产代码 <code>GaussMLiquibaseDatabase</code> Java 8 语法即可）</li>
+</ul>
+<p>离线构建示例：</p>
+<pre><code class="language-bash">mvn -o -q dependency:build-classpath -Dmdep.outputFile=cp.txt
+javac -encoding UTF-8 -cp "$(cat cp.txt)" -d target/classes \
+      src/main/java/com/example/flowable/GaussMLiquibaseDatabase.java
+</code></pre>
+<p>服务文件放在 <code>src/main/resources/META-INF/services/liquibase.database.Database</code>，随 jar 打包。</p>
+<p>验证工具（可选，建议在测试库跑一遍）：</p>
+<pre><code class="language-bash"># 6.8.1 冒烟：场景一/二
+java -Dlab.dbtype=mysql -cp "target/classes;$(cat cp.txt)" Probe681 process \
+  com.huawei.gaussdb.jdbc.Driver jdbc:gaussdb://HOST:PORT/DB admin 'PASSWORD'
+# 场景二/四（off）
+java -Dlab.dbtype=mysql -Dlab.schemaUpdate=off -cp "target/classes;$(cat cp.txt)" Probe681 process \
+  com.huawei.gaussdb.jdbc.Driver jdbc:gaussdb://HOST:PORT/DB admin 'PASSWORD'
+</code></pre>
+<p><code>Probe681</code> 支持 <code>-Dlab.dbtype</code>、<code>-Dlab.schemaUpdate</code>、<code>-Dlab.disableIdm</code>、<code>-Dlab.disableEventRegistry</code>；<code>FlowableRun</code> 参数为 <code>driver url user pass [async]</code>，同样接受 <code>-Dlab.dbtype</code>、<code>-Dlab.schemaUpdate</code>。</p>
+<hr/>
+<h2 id="9-lctn1-为什么不支持自动建表给运维的解释">9. lctn=1 为什么不支持自动建表（给运维的解释）</h2>
+<ul>
+<li><code>AbstractSqlScriptBasedDbSchemaManager.isTablePresent</code> 只在 <code>databaseType</code> 为 <code>postgres</code>/<code>cockroachdb</code> 时把表名转小写，<code>mysql</code> 方言用原样大写查 <code>DatabaseMetaData.getTables</code>。</li>
+<li>lctn=1 后表全部以小写存储，大写 pattern 返回 0 行 → Flowable 认为表不存在 → 再执行一次 <code>create table ACT_GE_PROPERTY</code>（lctn=1 解析不敏感，服务端发现同名）→ <code>Relation "act_ge_property" already exists</code>，事务 aborted。</li>
+<li>6.8.1 首次启动即失败；8.0 首跑成功、重启失败；<code>false</code> 校验模式报 <code>version mismatch ... db version is 5.99.0.0</code>（5.99.0.0 是表不存在时的哨兵版本）。</li>
+<li>唯一能让 lctn=1 通过校验的方言是 <code>postgres</code>（会小写化 pattern），但运行期方言也随之改变、建表脚本不可用，不建议部署。</li>
+</ul>
+<p>结论：lctn=1 只能用场景二/四（手工建表 + <code>off</code>）。</p>
+<hr/>
+<h2 id="10-故障排查对照表">10. 故障排查对照表</h2>
+<table><thead><tr><th>报错/现象</th><th>根因</th><th>处置</th></tr></thead><tbody><tr><td><code>Unknown database: GaussDB</code> + <code>call current_schema</code>（M 报 Position 1/<code>near "call"</code>，A/PG 报 Position 20）</td><td>Liquibase 4.9.1 无 GaussDB 实现，退化为 UnsupportedDatabase</td><td>场景一放扩展 + 锁表；或场景二 <code>off</code> 绕开</td></tr><tr><td><code>Tables missing for component(s) engine, history</code></td><td><code>databaseType=postgres</code> 在 M 上把表名转小写去查</td><td>方言改 <code>mysql</code></td></tr><tr><td><code>syntax error at or near "bytea"</code>（或 <code>SERIAL</code>、<code>TIMESTAMP(3) WITHOUT TIME ZONE</code>）</td><td>postgres 方言的建表脚本用在 M</td><td>方言改 <code>mysql</code></td></tr><tr><td><code>Non-integer constant exists in ORDER BY</code></td><td>pgjdbc 42.7.15 的 getTables 在 M 上执行被拒</td><td>换官方驱动（或 openGauss 驱动）</td></tr><tr><td><code>LockException ... current transaction is aborted ... CREATE TABLE FLW_EV_DATABASECHANGELOGLOCK</code></td><td>锁表不存在，Liquibase 的探测语句把事务打崩</td><td>预建锁表（反引号 <code>LOCKED</code>）</td></tr><tr><td>UI 启动报 <code>couldn't deduct database type from database product name 'GaussDB'</code>（modeler/admin）</td><td>UI 的 <code>ModelerDatabaseConfiguration</code> / <code>AdminDatabaseConfiguration</code> 用硬编码静态映射查 productName，没有 GaussDB 键</td><td>用 <code>ui/adapter.jar</code>（场景五），或按 14.2 自行注入映射</td></tr><tr><td>UI 启动报 <code>LockException</code> / <code>current transaction is aborted</code>，表名是 <code>ACT_DMN_</code>、<code>ACT_FO_</code>、<code>ACT_CO_</code>、<code>ACT_CMMN_</code>、<code>ACT_APP_</code>、<code>ACT_ADM_</code>、<code>ACT_DE_</code> 前缀</td><td>8 套前缀各自的 Liquibase 锁表/记录表缺失，探测语句毒化事务</td><td>执行 <code>sql/ui-6.8.1-m/liquibase-meta.sql</code></td></tr><tr><td>UI 能启动但 Modeler/Task 报 404/500，或日志无 engine created</td><td><code>adapter.jar</code> 未放进 <code>WEB-INF/lib</code>，或 <code>META-INF/spring.factories</code> 丢失</td><td>检查 jar 是否在 classpath、<code>unzip -l</code> 确认 <code>META-INF/spring.factories</code> 与服务文件</td></tr><tr><td><code>Relation "act_ge_property" already exists</code>（首次启动）</td><td>lctn=1 + 自动建表</td><td>改场景二/四</td></tr><tr><td><code>version mismatch: library version is '6.8.1.0', db version is 5.99.0.0</code></td><td>表存在性检查没命中（lctn=1 或空库）</td><td>用 <code>true</code>（lctn=0）或 <code>off</code>（场景二）</td></tr><tr><td><code>couldn't deduct database type from database product name 'GaussDB'</code></td><td>未设 databaseType，且 productName 不在默认映射里</td><td>Configurer 设 <code>mysql</code></td></tr><tr><td><code>Relation "ACT_RE_DEPLOYMENT" does not exist</code>（lctn=0）</td><td>历史遗留小写表 + mysql 方言发大写</td><td>新库按场景二/四重建；或确认 lctn=1 后沿用现有小写表（需评估实例改 lctn 的影响）</td></tr><tr><td>应用能起、测试也过，但事件/通道功能报关系不存在</td><td><code>call current_schema</code> 异常被吞，<code>FLW_EV_*</code> 没建</td><td>按场景一/二把 FLW 表建齐</td></tr><tr><td>31000 端口连接异常</td><td>DAS/代理未放行 <code>jdbc:gaussdb://</code> 或会话模式不兼容</td><td>直连 DN 端口验证；代理放行协议</td></tr></tbody></table>
+<hr/>
+<h2 id="11-m-兼容关键差异实测">11. M 兼容关键差异（实测）</h2>
+<table><thead><tr><th>行为</th><th>A 兼容</th><th>PG 兼容</th><th>M 兼容</th></tr></thead><tbody><tr><td><code>select '' is null</code></td><td>true</td><td>false</td><td>false</td></tr><tr><td><code>bytea</code></td><td>支持</td><td>支持</td><td>不支持</td></tr><tr><td><code>SERIAL</code> / <code>bigserial</code></td><td>支持</td><td>支持</td><td>不支持</td></tr><tr><td><code>TIMESTAMP(3) WITHOUT TIME ZONE</code></td><td>支持</td><td>支持</td><td>不支持</td></tr><tr><td><code>datetime</code> / <code>datetime(3)</code></td><td>不支持</td><td>不支持</td><td>支持</td></tr><tr><td><code>longblob</code> / <code>blob</code></td><td>不支持</td><td>不支持</td><td>支持</td></tr><tr><td><code>ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE utf8_bin</code></td><td>不支持</td><td>不支持</td><td>支持</td></tr><tr><td>反引号标识符</td><td>不接受</td><td>不接受</td><td>接受</td></tr><tr><td>双引号文本</td><td>标识符</td><td>标识符</td><td>字符串字面量</td></tr><tr><td>未加引号标识符（lctn=0）</td><td>折叠小写</td><td>折叠小写</td><td>保留书写大小写</td></tr><tr><td><code>call current_schema</code></td><td>语法错误</td><td>语法错误</td><td>语法错误（near "call"）</td></tr><tr><td><code>select current_schema()</code></td><td>正常</td><td>正常</td><td>正常</td></tr></tbody></table>
+<p>A/PG 兼容模式不要照抄本手册的 M 配方：A/PG 下官方驱动 + <code>databaseType=postgres</code> + <code>GaussLiquibaseDatabase</code>（PostgresDatabase 子类）才是自然的组合，两套兼容模式按两个目标库对待。</p>
+<hr/>
+<h2 id="12-风险与回滚">12. 风险与回滚</h2>
+<ul>
+<li>场景一：失败时改回 <code>database-schema-update=false</code> 可让应用先起来（但 FLW 表可能没建全）；彻底回滚 = 新库重建。</li>
+<li>场景二/四：<code>off</code> 下 Flowable 不做任何 DDL，回滚只需把配置改回原值并人工处理表；注意 <code>off</code> 是非文档值，跨大版本升级前必须在测试库复核。</li>
+<li>任何场景都不要在已有生产库上改 <code>lower_case_table_names</code>：POSTMASTER 级参数，需要重启实例，且会改变全库标识符行为，影响不止 Flowable。</li>
+</ul>
+<hr/>
+<h2 id="13-实测基线可对照你的现场">13. 实测基线（可对照你的现场）</h2>
+<table><thead><tr><th>场景</th><th>结果</th><th>表</th><th>备注</th></tr></thead><tbody><tr><td>6.8.1 / M / lctn=0 / 自动 / mysql 方言 + M Liquibase 扩展 + 预建锁表</td><td>SUCCESS</td><td>47（39 ACT + 8 FLW），changelog 3 行</td><td>7.3s；重启、<code>false</code> 校验均 SUCCESS</td></tr><tr><td>6.8.1 / M / lctn=0 / 预建 45 表 + <code>off</code></td><td>SUCCESS，0 ERROR</td><td>45 全大写</td><td>首跑 3339ms / 重启 3726ms</td></tr><tr><td>6.8.1 / M / lctn=1 / 预建 45 表 + <code>off</code></td><td>SUCCESS，0 ERROR</td><td>45 全小写</td><td>首跑 3604ms / 重启 3619ms</td></tr><tr><td>6.8.1 / M / lctn=1 / 自动建表</td><td>首次启动失败</td><td>—</td><td><code>Relation "act_ge_property" already exists</code></td></tr><tr><td>8.0 / M / lctn=0 / 自动</td><td>SUCCESS</td><td>36（IDM 关）</td><td>重启正常</td></tr><tr><td>8.0 / M / lctn=1 / 自动</td><td>首跑 SUCCESS，重启失败</td><td>36 全小写</td><td>同上 already exists</td></tr><tr><td>8.0 / M / lctn=0、lctn=1 / 预建 45 表 + <code>off</code></td><td>SUCCESS，0 ERROR</td><td>45</td><td>首跑与重启均通过</td></tr><tr><td>6.8.1 / M / lctn=0 / 自动 / mysql 方言 + 扩展 + 锁表 / <strong>507 驱动</strong></td><td>SUCCESS，0 ERROR</td><td>47，changelog 3 行</td><td>7.4s；重启 4.7s</td></tr><tr><td>6.8.1 / M / lctn=0 与 lctn=1 / 预建 45 表 + <code>off</code> / <strong>507 驱动</strong></td><td>SUCCESS，0 ERROR</td><td>45</td><td>3.9–4.1s</td></tr><tr><td>8.0 / M / lctn=0 / 自动 / <strong>507 驱动</strong></td><td>SUCCESS，0 ERROR</td><td>36</td><td>建表 4.9s；重启 2.9s</td></tr><tr><td>8.0 / M / lctn=0 与 lctn=1 / 预建 45 表 + <code>off</code> / <strong>507 驱动</strong></td><td>SUCCESS，0 ERROR</td><td>45</td><td>—</td></tr><tr><td>507 驱动元数据探针（lctn=0/1）</td><td>与 506 一致：lctn=1 下大写 pattern 仍 0 行</td><td>—</td><td>不支持 lctn=1 自动建表</td></tr><tr><td>6.8.1 官方 UI / M / lctn=0 / adapter + 预建 16 表</td><td>SUCCESS，0 ERROR</td><td>87</td><td>8 引擎 12.6s；changelog 1/2/3/8/5/2/15/2；登录、流程、建模烟测通过</td></tr></tbody></table>
+<hr/>
+<h2 id="14-场景五官方-uiflowable-uiwar连-m-库">14. 场景五：官方 UI（flowable-ui.war）连 M 库</h2>
+<p>适用：需要 Flowable 官方 Web UI（任务、建模器、管理、IDM），库是 GaussDB M、lctn=0、允许应用建表。</p>
+<h3 id="141-版本与来源">14.1 版本与来源</h3>
+<ul>
+<li>Flowable 开源 UI 只到 6.8.x；7.x 起开源发行不再带 UI。本场景按 6.8.1 实测。</li>
+<li>war 来自 GitHub Release <code>flowable-6.8.1.zip</code> 内的 <code>wars/flowable-ui.war</code>（约 99 MB），可直接解压成目录使用。</li>
+<li>UI 默认连 H2、初始账号 <code>admin/test</code>。要连 M 库，除引擎方言与 Liquibase 方言外，还有 UI 自己的两处硬编码，共四个适配点。</li>
+</ul>
+<p>UI 内实际启动 8 套引擎/应用，这也是 8 套 Liquibase 表前缀的来源：</p>
+<table><thead><tr><th>引擎/应用</th><th>Liquibase 表前缀</th><th>建表方式</th></tr></thead><tbody><tr><td>Process</td><td>—（<code>ACT_</code> 45 表）</td><td>Flowable SQL 脚本</td></tr><tr><td>IDM</td><td>—（<code>ACT_ID_</code>）</td><td>Flowable SQL 脚本</td></tr><tr><td>Event Registry</td><td><code>FLW_EV_</code></td><td>Liquibase</td></tr><tr><td>DMN</td><td><code>ACT_DMN_</code></td><td>Liquibase</td></tr><tr><td>Form</td><td><code>ACT_FO_</code></td><td>Liquibase</td></tr><tr><td>Content</td><td><code>ACT_CO_</code></td><td>Liquibase</td></tr><tr><td>CMMN</td><td><code>ACT_CMMN_</code></td><td>Liquibase</td></tr><tr><td>App</td><td><code>ACT_APP_</code></td><td>Liquibase</td></tr><tr><td>UI 管理应用</td><td><code>ACT_ADM_</code></td><td>Liquibase</td></tr><tr><td>UI 建模器</td><td><code>ACT_DE_</code></td><td>Liquibase</td></tr></tbody></table>
+<h3 id="142-四个适配点adapterjar-做了什么">14.2 四个适配点（adapter.jar 做了什么）</h3>
+<ol>
+<li><strong>8 个引擎统一方言</strong>：<code>GaussMFlowableUiAutoConfiguration</code> 注册 8 个 <code>EngineConfigurationConfigurer</code>，一律 <code>setDatabaseType("mysql")</code>。Spring Boot starter 没有 <code>flowable.database-type</code> 属性，只能这样设。</li>
+<li><strong>Liquibase 认 GaussDB</strong>：<code>ui/src/.../GaussMLiquibaseDatabase</code> 继承 <code>MySQLDatabase</code>，按 productName 命中 <code>GaussDB</code>/<code>openGauss</code>，并通过 <code>META-INF/services/liquibase.database.Database</code> 注册。它比 <code>src/GaussMLiquibaseDatabase.java</code> 多一个重写：<br/>
+<code>getConnectionSchemaNameCallStatement()</code> 返回 <code>select current_schema()</code>，因为 Liquibase 4.9 默认发 <code>call current_schema</code>，M 直接语法错误。</li>
+<li><strong>Modeler/Admin 的库类型映射</strong>：<code>ModelerDatabaseConfiguration</code> 与 <code>AdminDatabaseConfiguration</code> 用一张硬编码静态 <code>Properties</code> 把 <code>DatabaseMetaData.getDatabaseProductName()</code> 映射成内置方言名（H2/MySQL/MariaDB/Oracle/PostgreSQL/MSSQL/DB2），没有 GaussDB 键，也没有外部配置项，启动即抛<br/>
+<code>couldn't deduct database type from database product name 'GaussDB'</code>。<br/>
+adapter 用一个 <code>BeanPostProcessor</code>，在 DataSource 初始化后反射把 <code>GaussDB→mysql</code>（<code>openGauss→postgres</code>）写进这两张映射表。<br/>
+<strong>不要</strong>改用“把 JDBC productName 伪装成 MySQL”的办法绕开：那样 Liquibase 会选中原生 <code>MySQLDatabase</code>，重新踩回 <code>call current_schema</code>。</li>
+<li><strong>自动装配注册</strong>：<code>META-INF/spring.factories</code> 声明 <code>EnableAutoConfiguration</code>，UI 打包无需改 Spring 配置。</li>
+</ol>
+<h3 id="143-部署步骤">14.3 部署步骤</h3>
+<ol>
+<li>建 M 库（lctn=0）：</li>
+</ol>
+<pre><code class="language-sql">create database flowable_ui_m dbcompatibility 'M' owner admin;
+</code></pre>
+<ol start="2">
+<li>预建 8 套前缀的 Liquibase 元数据表（各 1 张 DATABASECHANGELOG + 1 张 DATABASECHANGELOGLOCK，共 16 张）：</li>
+</ol>
+<pre><code class="language-bash">gsql -h HOST -p PORT -U admin -W 'PASSWORD' -d flowable_ui_m -f sql/ui-6.8.1-m/liquibase-meta.sql
+</code></pre>
+<p>原因：Flowable 把每次 Liquibase update 包在 Spring 事务里。Liquibase 先发<br/>
+<code>SELECT COUNT(*) FROM &lt;PREFIX&gt;DATABASECHANGELOGLOCK</code> 探测存在性；M 下失败语句会把事务置为 aborted，随后的 <code>CREATE TABLE ...LOCK</code> 就报<br/>
+<code>current transaction is aborted, commands ignored until end of transaction block</code>。预建后探测成功，Liquibase 正常建其余表。<br/>
+注意 <code>LOCKED</code> 必须反引号：M 里双引号是字符串字面量。</p>
+<ol start="3">
+<li>放入依赖（解压后的 war 目录）：</li>
+</ol>
+<pre><code class="language-bash">cp ui/adapter.jar            flowable-ui/WEB-INF/lib/
+cp gaussdbjdbc-506.0.0.b058.jar flowable-ui/WEB-INF/lib/
+</code></pre>
+<ol start="4">
+<li>启动：</li>
+</ol>
+<pre><code class="language-bash">UI_HOME=./flowable-ui DB_HOST=127.0.0.1 DB_PORT=6432 DB_NAME=flowable_ui_m \
+DB_USER=admin DB_PASSWORD='PASSWORD' PORT=18091 bash ui/start-ui.sh
+</code></pre>
+<p>Windows 用 <code>ui\start-ui.bat</code>，先 <code>set DB_PASSWORD=...</code>。等价的裸命令：</p>
+<pre><code class="language-bash">java -cp "$UI_HOME/WEB-INF/classes:$UI_HOME/WEB-INF/lib/*:$UI_HOME/WEB-INF/lib-provided/*" \
+  org.flowable.ui.application.FlowableUiApplication \
+  --server.port=18091 \
+  --spring.datasource.driver-class-name=com.huawei.gaussdb.jdbc.Driver \
+  --spring.datasource.url=jdbc:gaussdb://127.0.0.1:6432/flowable_ui_m \
+  --spring.datasource.username=admin --spring.datasource.password='PASSWORD' \
+  --spring.datasource.hikari.connection-test-query="select 1"
+</code></pre>
+<ol start="5">
+<li>
+<p>首次启动：Process/IDM 的 45 张表由 Flowable 建，其余 7 套引擎与 UI 两个应用的表由 Liquibase 建，总计 87 表；初始账号 <code>admin/test</code> 自动创建。<br/>
+日志判据：<code>ProcessEngine/EventRegistryEngine/IdmEngine/DmnEngine/FormEngine/ContentEngine/CmmnEngine</code> 各一行 <code>default created</code>，最后 <code>Started FlowableUiApplication</code>，且无 ERROR。</p>
+</li>
+<li>
+<p>验收：<code>sql/ui-verify.sql</code>；浏览器登录后从任务应用、建模器各做一次写操作（发起/完成任务、保存模型），再看 <code>ACT_HI_PROCINST</code>、<code>ACT_HI_TASKINST</code>、<code>ACT_DE_MODEL</code> 有无对应行。</p>
+</li>
+</ol>
+<h3 id="144-重建-adapterjar">14.4 重建 adapter.jar</h3>
+<p>改源码后（需 JDK 17+，classpath 直接取 war 的 <code>WEB-INF/lib</code>）：</p>
+<pre><code class="language-bash">bash ui/build-adapter.sh      # Linux
+ui\build-adapter.bat          # Windows
+</code></pre>
+<p>产物固定为 <code>ui/adapter.jar</code>。若 UI 升级到其他 6.8.x 小版本，先确认三个类仍在原包名，再重建。</p>
+<h3 id="145-限制与注意事项">14.5 限制与注意事项</h3>
+<ul>
+<li>本场景实测组合：Kernel 507.0.T1 / M / lctn=0 / 官方驱动 506.0.0.b058 / JDK 21 / 6.8.1。</li>
+<li>lctn=1 未验证。理论上可按场景二预建 45 表后加 <code>--flowable.database-schema-update=false</code>，但 UI 侧 Liquibase 与 IDM 建表仍需实测，不要直接上生产。</li>
+<li>Content 引擎默认文件存储根目录是<strong>启动进程的当前目录</strong>下的 <code>data</code>（启动日志会打印 <code>Content file system root</code>），部署时给它一个固定可写路径。</li>
+<li>UI 6.8.1 已停止维护；升级 Flowable 版本时，8 引擎方言、Liquibase 扩展、Modeler/Admin 映射三处都要重新核对。</li>
+</ul>
+<h2 id="实测效果">实测效果</h2>
+<p><img alt="image-irvO.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-irvO.png" srcset="../../upload/image-irvO.png?width=1600 1600w, ../../upload/image-irvO.png?width=800 800w, ../../upload/image-irvO.png?width=1200 1200w, ../../upload/image-irvO.png?width=400 400w"/></p>
+<p><img alt="image-GKDN.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-GKDN.png" srcset="../../upload/image-GKDN.png?width=1600 1600w, ../../upload/image-GKDN.png?width=800 800w, ../../upload/image-GKDN.png?width=1200 1200w, ../../upload/image-GKDN.png?width=400 400w"/><br/>
+上面这个id在数据库表里的数据：</p>
+<p><img alt="image-gCDU.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-gCDU.png" srcset="../../upload/image-gCDU.png?width=1600 1600w, ../../upload/image-gCDU.png?width=800 800w, ../../upload/image-gCDU.png?width=1200 1200w, ../../upload/image-gCDU.png?width=400 400w"/></p>
+<p>注意表名大写，但SQL语句里表没加引号，是可以正常查询的，这就是M兼容模式 <code>lower_case_table_names=0</code> 的效果</p>
+<h2 id="开源地址">开源地址</h2>
+<blockquote>
+<p>在我的github新建个公开仓库，名字就叫flowable-gaussdb-deploy-kit ，把flowable-gaussdb-deploy-kit目录作为仓库同步上去,</p>
+</blockquote>
+<p>仓库已创建并推送完成。</p>
+<ul>
+<li>地址：<a href="https://github.com/Dark-Athena/flowable-gaussdb-deploy-kit">https://github.com/Dark-Athena/flowable-gaussdb-deploy-kit</a></li>
+<li>可见性：Public</li>
+<li>分支：main，38 个文件，初始提交 <code>0188cad</code></li>
+<li>本地目录已初始化为 git 仓库，<code>origin</code> 已配置并跟踪 <code>origin/main</code>，工作区干净</li>
+</ul>
+<p>顺手同步到gitee了<br/>
+<a href="https://gitee.com/darkathena/flowable-gaussdb-deploy-kit">https://gitee.com/darkathena/flowable-gaussdb-deploy-kit</a></p>
+
+</div>
+</article>
+    </div>
+    
+    <div style="margin-top: 2em;">
+        
+        <a class="tag" href="../../tags/gaussdb/">gaussdb</a>
+        
+    </div>
+    
+</article>
+<div style="margin-top: 3em; display: flex; justify-content: space-between;">
+    
+    <a href="../gaussdb-timestamp-as-text-pointer-multicolumn-stats-join-planner-crash/">&larr; 【GaussDB】 timestamp 被当成 text 指针：多列统计连接查询规划期崩溃深度分析</a>
+    
+    
+    <a href="../gaussdb-505-2-1-spc0800-ustore-plsql-table-bloat/">【GaussDB】金融稳定版ustore匿名块循环膨胀:insert为什么不复用delete掉的空间 &rarr;</a>
+    
+</div>
+
+        </div>
+    </main>
+    <footer>
+        <div class="container">
+            <p>&copy; 2021-2026 DA-技术分享-静态站 &middot; Powered by <a href="https://halo.run" target="_blank">Halo</a> &middot; Static Mirror</p>
+            <p>湘ICP备2021015376号</p>
+        </div>
+    </footer>
+</body>
+</html>

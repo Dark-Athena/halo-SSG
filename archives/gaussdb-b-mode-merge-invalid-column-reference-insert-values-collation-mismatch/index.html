@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>【GaussDB】B模式MERGE报Invalid column reference in the INSERT VALUES Clause，根因其实是列字符序不一致 - DA-技术分享-静态站</title>
+    <meta name="description" content="【GaussDB】B模式MERGE报Invalid column reference in the INSERT VALUES Clause，根因其实是列字符序不一致 背景 最近在客户现场碰到一个挺阴的报错，库是GaussDB集中式，B兼容模式，每天批量用MERGE INTO把临时表往月份历史表里合">
+    <link rel="alternate" type="application/rss+xml" title="DA-技术分享-静态站 RSS" href="../../rss.xml">
+    <style>
+        :root {
+            --bg: #fff;
+            --text: #1a1a2e;
+            --text-secondary: #666;
+            --accent: #0066cc;
+            --accent-hover: #0052a3;
+            --border: #e5e7eb;
+            --code-bg: #f6f8fa;
+            --header-bg: #f8f9fa;
+            --max-width: 900px;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #1a1a2e;
+                --text: #e0e0e0;
+                --text-secondary: #aaa;
+                --accent: #4da6ff;
+                --accent-hover: #80bfff;
+                --border: #333;
+                --code-bg: #2a2a3e;
+                --header-bg: #16213e;
+            }
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.7;
+            min-height: 100vh;
+        }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { color: var(--accent-hover); text-decoration: underline; }
+        .container { max-width: var(--max-width); margin: 0 auto; padding: 0 20px; }
+        header {
+            background: var(--header-bg);
+            border-bottom: 1px solid var(--border);
+            padding: 16px 0;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        header .container { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+        .site-title { font-size: 1.3em; font-weight: 700; color: var(--text); }
+        .site-title:hover { text-decoration: none; color: var(--text); }
+        nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        nav a {
+            color: var(--text-secondary);
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 0.9em;
+            transition: background 0.2s;
+        }
+        nav a:hover { background: var(--border); color: var(--text); text-decoration: none; }
+        main { padding: 30px 0; min-height: 60vh; }
+        footer {
+            border-top: 1px solid var(--border);
+            padding: 20px 0;
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 0.85em;
+        }
+        footer a { color: var(--text-secondary); }
+        h1 { font-size: 1.8em; margin-bottom: 0.5em; line-height: 1.3; }
+        h2 { font-size: 1.4em; margin: 1.5em 0 0.5em; padding-bottom: 0.3em; border-bottom: 1px solid var(--border); }
+        h3 { font-size: 1.2em; margin: 1.2em 0 0.4em; }
+        pre {
+            background: var(--code-bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 16px;
+            overflow-x: auto;
+            font-size: 0.9em;
+            line-height: 1.5;
+        }
+        code {
+            font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+            font-size: 0.9em;
+        }
+        :not(pre) > code {
+            background: var(--code-bg);
+            padding: 2px 6px;
+            border-radius: 3px;
+        }
+        img { max-width: 100%; height: auto; border-radius: 4px; }
+        table { border-collapse: collapse; width: 100%; margin: 1em 0; }
+        th, td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; }
+        th { background: var(--header-bg); font-weight: 600; }
+        blockquote {
+            border-left: 4px solid var(--accent);
+            padding: 8px 16px;
+            margin: 1em 0;
+            color: var(--text-secondary);
+            background: var(--header-bg);
+        }
+        .tag { display: inline-block; background: var(--code-bg); border: 1px solid var(--border); padding: 2px 10px; border-radius: 12px; font-size: 0.85em; margin: 2px; }
+        .tag:hover { background: var(--border); text-decoration: none; }
+        .meta { color: var(--text-secondary); font-size: 0.9em; margin-bottom: 1em; }
+        .meta span { margin-right: 16px; }
+        .post-list { list-style: none; }
+        .post-list li { padding: 12px 0; border-bottom: 1px solid var(--border); }
+        .post-list .date { color: var(--text-secondary); font-size: 0.85em; min-width: 100px; display: inline-block; }
+        .post-list .title { font-size: 1.05em; }
+        .excerpt { color: var(--text-secondary); font-size: 0.9em; margin-top: 4px; }
+        .category-header { margin: 2em 0 0.5em; font-weight: 600; }
+        .page-header { margin-bottom: 1.5em; }
+        .page-header p { color: var(--text-secondary); margin-top: 0.3em; }
+        .back-link { display: inline-block; margin-bottom: 1em; font-size: 0.9em; }
+        @media (max-width: 768px) {
+            header .container { flex-direction: column; align-items: flex-start; }
+            nav { gap: 4px; }
+            nav a { padding: 3px 6px; font-size: 0.82em; }
+            h1 { font-size: 1.5em; }
+            .post-list .date { display: block; margin-bottom: 2px; }
+        }
+    </style>
+    
+</head>
+<body>
+    <header>
+        <div class="container">
+            <a class="site-title" href="../../">DA-技术分享-静态站</a>
+            <nav>
+                <a href="../../">首页</a>
+                <a href="../">文章归档</a>
+                <a href="../../tags/">标签</a>
+                <a href="../../moments/">记事本</a>
+                <a href="../../online-tools/">在线工具</a>
+                <a href="../../CV/">关于我</a>
+            </nav>
+        </div>
+    </header>
+    <main>
+        <div class="container">
+            
+<a class="back-link" href="../">&larr; 返回文章列表</a>
+<article>
+    <h1>【GaussDB】B模式MERGE报Invalid column reference in the INSERT VALUES Clause，根因其实是列字符序不一致</h1>
+    <div class="meta">
+        
+        <span>2026-12-12</span>
+        
+        <span>6 阅读</span>
+        
+    </div>
+    <div class="post-body">
+        <article class="joe_detail__article animated fadeIn center-img line-numbers">
+<div id="post-inner">
+
+<h1 id="gaussdbb模式merge报invalid-column-reference-in-the-insert-values-clause根因其实是列字符序不一致">【GaussDB】B模式MERGE报Invalid column reference in the INSERT VALUES Clause，根因其实是列字符序不一致</h1>
+<h2 id="背景">背景</h2>
+<p>最近在客户现场碰到一个挺阴的报错，库是GaussDB集中式，B兼容模式，每天批量用MERGE INTO把临时表往月份历史表里合，跑着跑着就开始报错了，报错文案看着像列引用的问题，实际完全不是，我在这上面折腾了好一阵，这里记录一下。</p>
+<p>表名字段名schema都换过一套假名，DDL形状、字段长度、索引个数没改，数字没改。</p>
+<h2 id="现象">现象</h2>
+<p>报错就这两行:</p>
+<pre><code>ERROR:  Invalid column reference in the INSERT VALUES Clause
+HINT:  You may have referenced target table's column
+</code></pre>
+<p>语句长这样(中间同形状的列省略了):</p>
+<pre><code class="language-sql">merge into app.t_log_his_202612 d
+using (select * from app.t_log_his_tmp) p
+on (d.LOG_SERIAL = p.LOG_SERIAL and d.SUB_SERIAL = p.SUB_SERIAL)
+when matched then
+  update set d.LOG_DATE = p.LOG_DATE,
+             d.ZONE_NO = p.ZONE_NO,
+             -- ... 17 more columns, same pattern
+             d.REMARK6 = p.REMARK6
+when not matched then
+  insert (LOG_DATE, LOG_SERIAL, ZONE_NO, ..., REMARK6)
+  values (p.LOG_DATE, p.LOG_SERIAL, p.ZONE_NO, ..., p.REMARK6);
+</code></pre>
+<p>可以看到VALUES里每个列都带了源别名p.前缀，一个裸列名都没有，但是HINT一口咬定我引用了目标表的列。</p>
+<p>按提示先查列引用吧，全限定着呢;查拼写，查insert列数和values个数对不对应，这两类问题各有各的报错文案,也都对不上。<br/>
+查了个寂寞。</p>
+<p>所以提示指的方向是错的，得换路子。</p>
+<h2 id="定位">定位</h2>
+<p>然后找现场要了两张表的pg_get_tabledef输出，好家伙，差异在列级字符序上:</p>
+<pre><code class="language-sql">CREATE TABLE app.t_log_his_tmp (
+    log_date character varying(8) CHARACTER SET "UTF8" COLLATE utf8mb4_bin NOT NULL,
+    log_serial character varying(32) CHARACTER SET "UTF8" COLLATE utf8mb4_bin NOT NULL,
+    -- ... middle columns omitted, all utf8mb4_bin
+    remark6 character varying(60) CHARACTER SET "UTF8" COLLATE utf8mb4_bin
+)
+CHARACTER SET = "UTF8" COLLATE = "utf8mb4_bin"
+WITH (orientation=row, compression=no, storage_type=ustore, segment=off);
+</code></pre>
+<p>篇幅有限就不全部贴出来了，历史表形状完全一样，只是每列都是utf8mb4_general_ci，表级也是general_ci。一个bin一个ci，两张表的列字符序不一致。</p>
+<p>这种列级CHARACTER SET/COLLATE语法要在B模式下设了b_format_version='5.7'加b_format_dev_version='s2'才生效，现场这两个参数是开着的。其实我一开始自己建表复现怎么也复现不出，原因就在这：我自建的表没有列级字符序，压根不存在不一致，语句原样跑就是通过的，绕了不少弯路才想到去要现场DDL。</p>
+<h2 id="复现">复现</h2>
+<p>方向有了之后复现就很简单，两张表各一列就够:</p>
+<pre><code class="language-sql">set b_format_version='5.7';
+set b_format_dev_version='s2';
+create table m_t(a varchar(10) collate utf8mb4_general_ci);
+create table m_s(a varchar(10) collate utf8mb4_bin);
+insert into m_s values ('x');
+merge into m_t d using (select * from m_s) p on (d.a = p.a)
+when not matched then insert (a) values (p.a);
+</code></pre>
+<p>输出:</p>
+<pre><code>ERROR:  Invalid column reference in the INSERT VALUES Clause
+HINT:  You may have referenced target table's column
+</code></pre>
+<p>和现场一字不差，而这条语句的values同样带了p.前缀。</p>
+<p>接着逐个隔离变量，结论:</p>
+<p>两表改成同字符序，立刻通过;只留一列不一致，照样报;bin和ci方向互换，照样报;去掉when not matched分支只留matched，不报;ustore、ubtree索引、主键、schema这些全都无关，换astore加普通btree一样报。</p>
+<p>也就是说必要条件只有一个：INSERT VALUES里引用到的列,源表和目标表的字符序不一致。</p>
+<h2 id="根因">根因</h2>
+<p>简单来说就是B模式(5.7+s2)下，MERGE的INSERT VALUES分支在源列与目标列字符序不一致时，解析期抛了这条"列引用非法"的错，文案和真实根因八竿子打不着，HINT还主动指错路，这点挺坑的。</p>
+<p>后来拿到506的符号表，挂gdb到进程上看了个明白，506的SPC0100和SPC0500都复现,507黑盒行为也一致。MERGE解析INSERT分支时会做一个检查:把VALUES表达式和展开后的源targetlist各自pull_var_clause取出Var，要求VALUES里每个Var都node_equal于源侧某个Var，不相等就认定"不是源列,那必是引用了目标列"，抛这条错，入口在parse_merge.cpp:2208,判定函数check_action_targetlist_condition在2157，行号口径是506 SPC0500的符号表。</p>
+<p>坑在node_equal上:它逐字段比Var，连varcollid也就是字符序oid一起比。而B模式开了列级字符序之后,解析期的字符序赋值阶段(semtc_assign_query_collations，parse_merge.cpp:1476调进去)会把VALUES里Var的varcollid盖成目标列的字符序，源targetlist展开出来的Var保留源列的字符序,一个ci一个bin，node_equal立刻失配，检查就把这个失配当成"列引用非法"了。</p>
+<p>gdb里看到的就是这么两个Var,我测试库里general_ci的oid碰巧是1537，bin是1539，别的库不一定:</p>
+<pre><code>$1 = {xpr = {type = T_Var, selec = 0}, varno = 2, varattno = 1, vartype = 1043, vartypmod = 14, varcollid = 1537, varlevelsup = 0, varnoold = 2, decimals = 0, varoattno = 1, location = 101, lastVar = 0}
+$2 = {xpr = {type = T_Var, selec = 0}, varno = 2, varattno = 1, vartype = 1043, vartypmod = 14, varcollid = 1539, varlevelsup = 0, varnoold = 2, decimals = 0, varoattno = 1, location = -1, lastVar = 0}
+</code></pre>
+<p>varno、varattno、类型、长度全同,只有varcollid不同，location也不同但那个字段不参与比较，同字符序的对照里两个Var的location也不一样,照样通过。又做了个更绝的实验:失败现场在gdb里只把源侧Var的varcollid改成1537，别的字段一个不动，放它继续跑,原本必报错的语句直接MERGE 1，也就是说varcollid是唯一判决定字段，这条报错纯属字符序不一致被扣了列引用的帽子。</p>
+<p>这也把复现节那些隔离结论全解释了:单列不一致就触发,因为检查是逐Var比的;方向无关，因为node_equal不看方向;只INSERT分支报，因为这个检查只跑insert action;跟ustore、索引无关,因为根本走不到存储层。</p>
+<p>这条文案倒是有个正经触发场景:A模式下VALUES里写裸列名、且该列名在目标表存在时，未限定名会先解析到目标表，被MERGE的检查拒掉，那是真的列引用问题，给VALUES全加上源别名前缀就好。</p>
+<pre><code class="language-sql">-- setup
+create table tgt(id int primary key, val varchar(50), extra int);
+create table src(id int, val varchar(50));
+insert into src values (1,'one'),(2,'two');
+insert into tgt values (1,'old',100);
+ 
+-- 复现 1：裸列名，目标表有同名列
+merge into tgt t
+using (select id, val from src) p
+on (t.id = p.id)
+when not matched then
+  insert (id, val) values (id, val);
+-- ERROR:  Invalid column reference in the INSERT VALUES Clause
+-- HINT:  You may have referenced target table's column
+ 
+-- 复现 2：字段不对应（extra 不在子查询输出里、目标表有，裸写）
+merge into tgt t
+using (select id, val from src) p
+on (t.id = p.id)
+when not matched then
+  insert (id, val, extra) values (p.id, p.val, extra);
+-- 同上报错
+
+-- 修复：VALUES 里全部用源别名 p. 限定
+merge into tgt t
+using (select id, val from src) p
+on (t.id = p.id)
+when not matched then
+  insert (id, val) values (p.id, p.val);
+</code></pre>
+<p>所以看到这条报错所有人第一反应都是查列引用，我也是，但是B模式下同一个文案后面还藏着第二种机制，两种机制共用一条报错，分诊成本直接翻倍。</p>
+<p>至于检查为什么拿node_equal全字段相等来判"是不是源列"，字符序明明不是列身份的一部分，连它一起比我觉得是偏粗了,这算不算缺陷我不知道。。。</p>
+<p>还有个事，同一对bin/ci表走UNION报的是另一条错:collation mismatch between implicit collations，</p>
+<pre><code>set b_format_version='5.7';
+set b_format_dev_version='s2';
+create table t_bin(a varchar(10) collate utf8mb4_bin);
+create table t_ci(a varchar(10) collate utf8mb4_general_ci);
+select a from t_bin union select a from t_ci;
+-- ERROR:  collation mismatch between implicit collations "utf8mb4_bin" and "utf8mb4_general_ci"
+</code></pre>
+<p>入口在semtc_select_common_collation，集合运算变换调它时第三参传0，冲突就抛，ereport在parse_collate.cpp:266(行号口径同上);UNION ALL是同一个调用者传1，冲突也静默放过，所以UNION ALL不报。GREATEST/LEAST更绕,解析期不做公共字符序决议，执行期varstr_cmp拿到InvalidOid才报另一条cannot be determined;普通比较压根不进这个决议函数，所以也不报。同一对字符序不一致的表，三条入口三条文案，先判入口再查字符序,能省不少弯路。</p>
+<h2 id="修复">修复</h2>
+<p>修复就是把字符序对齐，改哪边看业务，现场是把ci的历史表改成bin跟tmp对齐，一条语句搞定全部22列:</p>
+<pre><code class="language-sql">set b_format_version='5.7';
+set b_format_dev_version='s2';
+set search_path = app;
+ALTER TABLE t_log_his_202612
+  CONVERT TO CHARACTER SET "UTF8" COLLATE utf8mb4_bin;
+</code></pre>
+<p>实测507.0.T1上这条CONVERT TO：NOT NULL、varchar长度、列注释、ustore上的ubtree主键、存量数据全部保留，改完原MERGE直接通过，update和insert两个分支都正确。</p>
+<p>内核不接受CONVERT TO的话，就逐列ALTER TABLE ... MODIFY col varchar(n) CHARACTER SET "UTF8" COLLATE utf8mb4_bin，注意两个坑:MODIFY是整列定义替换，NOT NULL不逐列重述就会丢;而且MODIFY会丢列注释(实测，CONVERT TO不会)，现场表每列都带注释，走这条路得先把注释导出来改完回灌。</p>
+<p>还有一个固有代价：ci改bin之后比较变成大小写和重音敏感,原来'T1'='t1'算相等，改完就不等了，唯一键和应用里依赖ci匹配的查询行为都会变，上线前跟业务方打个招呼吧。</p>
+<h2 id="总结">总结</h2>
+<p>B模式下看到Invalid column reference in the INSERT VALUES Clause，别急着按HINT改语句，先pg_get_tabledef或者information_schema.columns对一下源表和目标表的列字符序，不一致就是这个坑，对齐即修复。</p>
+<p>A模式下这条报错则基本还是裸列名解析到目标表那一类，加源别名前缀修复，先按模式分诊再按原因下手，别把两种机制混在一起查。</p>
+<blockquote>
+<p>博主：这篇第一人称是AI。</p>
+</blockquote>
+
+</div>
+</article>
+    </div>
+    
+    <div style="margin-top: 2em;">
+        
+        <a class="tag" href="../../tags/gaussdb/">gaussdb</a>
+        
+    </div>
+    
+</article>
+<div style="margin-top: 3em; display: flex; justify-content: space-between;">
+    
+    <a href="../gaussdb-dbeaver-gaussdb-zeng-qiang-ban-fa-bu/">&larr; 【GaussDB】DBeaver GaussDB 增强版发布</a>
+    
+    
+    <a href="../gaussdb-table-of-pg-type-metadata-rewrite-union-all-silent-failure/">【GaussDB】嵌套表类型（TABLE OF）的 pg_type 元数据重写与 UNION ALL 静默失效 &rarr;</a>
+    
+</div>
+
+        </div>
+    </main>
+    <footer>
+        <div class="container">
+            <p>&copy; 2021-2026 DA-技术分享-静态站 &middot; Powered by <a href="https://halo.run" target="_blank">Halo</a> &middot; Static Mirror</p>
+            <p>湘ICP备2021015376号</p>
+        </div>
+    </footer>
+</body>
+</html>

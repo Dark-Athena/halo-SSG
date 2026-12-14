@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>【GaussDB】 timestamp 被当成 text 指针：多列统计连接查询规划期崩溃深度分析 - DA-技术分享-静态站</title>
+    <meta name="description" content="【GaussDB】 timestamp 被当成 text 指针：多列统计连接查询规划期崩溃深度分析 问题单号：DTS2026092934074 影响版本：GaussDB 506.0.0.SPC0100 / 506.0.0.SPC0500 / 507.0 基线 （505.2.0 不受影响，我只验证了这">
+    <link rel="alternate" type="application/rss+xml" title="DA-技术分享-静态站 RSS" href="../../rss.xml">
+    <style>
+        :root {
+            --bg: #fff;
+            --text: #1a1a2e;
+            --text-secondary: #666;
+            --accent: #0066cc;
+            --accent-hover: #0052a3;
+            --border: #e5e7eb;
+            --code-bg: #f6f8fa;
+            --header-bg: #f8f9fa;
+            --max-width: 900px;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #1a1a2e;
+                --text: #e0e0e0;
+                --text-secondary: #aaa;
+                --accent: #4da6ff;
+                --accent-hover: #80bfff;
+                --border: #333;
+                --code-bg: #2a2a3e;
+                --header-bg: #16213e;
+            }
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.7;
+            min-height: 100vh;
+        }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { color: var(--accent-hover); text-decoration: underline; }
+        .container { max-width: var(--max-width); margin: 0 auto; padding: 0 20px; }
+        header {
+            background: var(--header-bg);
+            border-bottom: 1px solid var(--border);
+            padding: 16px 0;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        header .container { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+        .site-title { font-size: 1.3em; font-weight: 700; color: var(--text); }
+        .site-title:hover { text-decoration: none; color: var(--text); }
+        nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        nav a {
+            color: var(--text-secondary);
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 0.9em;
+            transition: background 0.2s;
+        }
+        nav a:hover { background: var(--border); color: var(--text); text-decoration: none; }
+        main { padding: 30px 0; min-height: 60vh; }
+        footer {
+            border-top: 1px solid var(--border);
+            padding: 20px 0;
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 0.85em;
+        }
+        footer a { color: var(--text-secondary); }
+        h1 { font-size: 1.8em; margin-bottom: 0.5em; line-height: 1.3; }
+        h2 { font-size: 1.4em; margin: 1.5em 0 0.5em; padding-bottom: 0.3em; border-bottom: 1px solid var(--border); }
+        h3 { font-size: 1.2em; margin: 1.2em 0 0.4em; }
+        pre {
+            background: var(--code-bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 16px;
+            overflow-x: auto;
+            font-size: 0.9em;
+            line-height: 1.5;
+        }
+        code {
+            font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+            font-size: 0.9em;
+        }
+        :not(pre) > code {
+            background: var(--code-bg);
+            padding: 2px 6px;
+            border-radius: 3px;
+        }
+        img { max-width: 100%; height: auto; border-radius: 4px; }
+        table { border-collapse: collapse; width: 100%; margin: 1em 0; }
+        th, td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; }
+        th { background: var(--header-bg); font-weight: 600; }
+        blockquote {
+            border-left: 4px solid var(--accent);
+            padding: 8px 16px;
+            margin: 1em 0;
+            color: var(--text-secondary);
+            background: var(--header-bg);
+        }
+        .tag { display: inline-block; background: var(--code-bg); border: 1px solid var(--border); padding: 2px 10px; border-radius: 12px; font-size: 0.85em; margin: 2px; }
+        .tag:hover { background: var(--border); text-decoration: none; }
+        .meta { color: var(--text-secondary); font-size: 0.9em; margin-bottom: 1em; }
+        .meta span { margin-right: 16px; }
+        .post-list { list-style: none; }
+        .post-list li { padding: 12px 0; border-bottom: 1px solid var(--border); }
+        .post-list .date { color: var(--text-secondary); font-size: 0.85em; min-width: 100px; display: inline-block; }
+        .post-list .title { font-size: 1.05em; }
+        .excerpt { color: var(--text-secondary); font-size: 0.9em; margin-top: 4px; }
+        .category-header { margin: 2em 0 0.5em; font-weight: 600; }
+        .page-header { margin-bottom: 1.5em; }
+        .page-header p { color: var(--text-secondary); margin-top: 0.3em; }
+        .back-link { display: inline-block; margin-bottom: 1em; font-size: 0.9em; }
+        @media (max-width: 768px) {
+            header .container { flex-direction: column; align-items: flex-start; }
+            nav { gap: 4px; }
+            nav a { padding: 3px 6px; font-size: 0.82em; }
+            h1 { font-size: 1.5em; }
+            .post-list .date { display: block; margin-bottom: 2px; }
+        }
+    </style>
+    
+</head>
+<body>
+    <header>
+        <div class="container">
+            <a class="site-title" href="../../">DA-技术分享-静态站</a>
+            <nav>
+                <a href="../../">首页</a>
+                <a href="../">文章归档</a>
+                <a href="../../tags/">标签</a>
+                <a href="../../moments/">记事本</a>
+                <a href="../../online-tools/">在线工具</a>
+                <a href="../../CV/">关于我</a>
+            </nav>
+        </div>
+    </header>
+    <main>
+        <div class="container">
+            
+<a class="back-link" href="../">&larr; 返回文章列表</a>
+<article>
+    <h1>【GaussDB】 timestamp 被当成 text 指针：多列统计连接查询规划期崩溃深度分析</h1>
+    <div class="meta">
+        
+        <span>2026-12-01</span>
+        
+        <span>45 阅读</span>
+        
+    </div>
+    <div class="post-body">
+        <article class="joe_detail__article animated fadeIn center-img line-numbers">
+<div id="post-inner">
+
+<h1 id="gaussdb-timestamp-被当成-text-指针多列统计连接查询规划期崩溃深度分析">【GaussDB】 timestamp 被当成 text 指针：多列统计连接查询规划期崩溃深度分析</h1>
+<blockquote>
+<p>问题单号：DTS2026092934074<br/>
+影响版本：GaussDB 506.0.0.SPC0100 / 506.0.0.SPC0500 / 507.0 基线 （505.2.0 不受影响，我只验证了这些版本，其他版本未测试）<br/>
+修复版本：GaussDB 507.0.0 Kernel HP0003（V2.0-26.861.0.5，2026-10-30）<br/>
+现象：<code>EXPLAIN</code> 一条"基表 ⋈ 分组子查询"的等值连接 SQL，DN 进程在<strong>规划阶段</strong>直接 coredump<br/>
+验证边界：补丁加载/激活只在隔离的 507.0.0 实验容器（非标准安装）内完成，仅用于验证；生产必须走 tpops / gs_om 官方补丁流程，见第 7 节</p>
+</blockquote>
+<hr/>
+<h2 id="摘要">摘要</h2>
+<p>一条普通的报表 SQL 在规划阶段把 DN 打挂，栈顶是 <code>texteq ← FunctionCall2Coll ← OptCardMultiCols::optcard_cal_eqjoinsel_inner</code>，信号是 <code>SIGSEGV / si_code=128 (SI_KERNEL)</code>。这不是一次普通的空指针，而是<strong>通用保护异常</strong>：优化器的多列统计选择率估算器，把一个 8 字节的 <code>timestamp</code> 统计值（十进制 568 080 000 000 000，即 2018-01-01 00:00:00，2000-01-01 纪元）当作 <code>text*</code> 指针解引用，地址 <code>0x000204AA6E9AA000</code> 超出 x86-64 的规范地址范围，CPU 直接抛 <code>#GP</code>。</p>
+<p>根因在 <code>optimizer_cbo_optcard_multicols_selectivity.cpp</code> 的列序计算：当连接一侧是子查询、且子查询输出列顺序与基表（统计对象）的列顺序不同时，<code>optcard_set_up_attnum_order()</code> 仍然用<strong>子查询输出列的位置</strong>去做列名次映射，导致后续按 32 字节/列组织的 MCV 配对数组整体错位，text 列的等值函数被用来比较 timestamp 列的 MCV。</p>
+<p>官方修复 HP0003 是一个<strong>累计热补丁</strong>：仅内核侧的 KERNELHP 成员就一次性替换 104 个函数，其中与本缺陷直接相关的是 <code>optcard_set_up_attnum_order()</code> 和 <code>optcard_add_attnum()</code>。前者改为调用 <code>optcard_make_attnums_by_clause_map()</code> 重建位图，并优先使用 <code>optcard_read_attnum()</code> 经子查询 targetlist 反查出来的<strong>基表列号</strong>，取不到才回退原始列号。本文用 <code>.pat</code> 函数表、507 基线二进制的符号与反汇编逐条验证该修复，并在隔离实验容器上完成"加载 → 激活 → 崩溃用例回跑"的 A/B 实证。</p>
+<hr/>
+<h2 id="1-故障现场">1 故障现场</h2>
+<h3 id="11-环境与时间线">1.1 环境与时间线</h3>
+<table><thead><tr><th>时间</th><th>事件</th></tr></thead><tbody><tr><td>2026-12-01 09:27</td><td>现场 DN 在 <code>EXPLAIN</code> 一条连接查询时 coredump，backend 在规划阶段消失，无结果集</td></tr><tr><td>2026-12-01 10:55–10:57</td><td>实验室在 506.0.0.SPC0100（build <code>e324981f</code>，DCF 三副本）用改写后的 SQL 稳定复现，连续产生 3 个 core</td></tr><tr><td>2026-12-01 上午</td><td>在 506 / 507.0 基线上完成"一次只改一个变量"的条件矩阵</td></tr><tr><td>2026-12-01 12:48</td><td>实验容器 507.0.0 上补丁置 DEACTIVE，同一用例立即崩溃（A/B 对照的 A 侧）</td></tr><tr><td>2026-12-01 12:50</td><td>重启容器清除粘性状态，加载并激活 B0BE 补丁，同一用例连续两轮通过（B 侧）</td></tr><tr><td>2026-10-29</td><td>HP0003 补丁构建（<code>.pat</code> 内 CreationTime）</td></tr><tr><td>2026-10-30</td><td>HP0003 补丁说明发布</td></tr></tbody></table>
+<p>实验室复现与现场崩溃的 ffic 栈逐帧一致，说明这是同一个代码缺陷，而不是环境巧合。</p>
+<h3 id="12-崩溃现场栈与信号">1.2 崩溃现场：栈与信号</h3>
+<p>去掉 BBOX 采集帧后的有效栈：</p>
+<pre><code>texteq+113
+  ← FunctionCall2Coll
+    ← OptCardMultiCols::optcard_cal_eqjoinsel_inner
+        optimizer_cbo_optcard_multicols_selectivity.cpp:2518
+</code></pre>
+<p>关键信号参数：</p>
+<ul>
+<li><code>SIGSEGV</code></li>
+<li><code>si_code = 128</code>，即 <code>SI_KERNEL</code>。这表示 CPU 在访存时触发了<strong>通用保护异常（#GP）</strong>，而不是普通的页错误（<code>si_code=1, SEGV_MAPERR</code>）。</li>
+</ul>
+<p>这个细节直接排除了"空指针/野指针"的常见解释：#GP 的典型成因是把一个<strong>非规范地址</strong>（non-canonical address，x86-64 下高于 <code>0x00007FFFFFFFFFFF</code> 的地址）当作指针使用。也就是说，崩溃点的"指针"并不是一个随机垃圾值，而是某个<strong>看起来像整数、实际是数据值</strong>的东西。</p>
+<h3 id="13-决定性线索参数解码">1.3 决定性线索：参数解码</h3>
+<p>core 中 <code>texteq</code> 的两个入参，一个是合法的 text Datum（指向内存中真实的 varlena），另一个是：</p>
+<pre><code>0x000204AA6E9AA000
+</code></pre>
+<p>把它按 GaussDB/PostgreSQL 的 <code>timestamp</code> 内部表示（自 2000-01-01 起的微秒数，int64）解码：</p>
+<pre><code>0x000204AA6E9AA000 = 568,080,000,000,000 µs
+                    = 6575 天
+                    = 2018-01-01 00:00:00 (epoch 2000-01-01)
+</code></pre>
+<p>恰好等于测试数据里的 <code>'2018-01-01'</code>。而作为指针：</p>
+<pre><code>0x000204AA6E9AA000  &gt;  0x00007FFFFFFFFFFF   →  非规范地址 → #GP
+</code></pre>
+<p>至此现场解释完整：<strong>一个 timestamp 值被传给了 <code>texteq</code>，并被当作 <code>text*</code> 解引用</strong>。<code>texteq</code> 取值时会先读 varlena 头，第一次解引用非规范地址即触发 #GP。</p>
+<p>顺带回答一个容易误判的问题：如果错配的是 <code>date</code>（int32 天数），Datum 会是个小整数，解引用得到一个低位地址，通常是 <code>SEGV_MAPERR</code> 而不是 <code>SI_KERNEL</code>。<code>si_code=128</code> 本身就是"这是一个 8 字节、数值很大、被当指针用"的指纹。</p>
+<hr/>
+<h2 id="2-崩溃点上方优化器在算什么">2 崩溃点上方：优化器在算什么</h2>
+<h3 id="21-optcard_cal_eqjoinsel_inner-的执行序列">2.1 <code>optcard_cal_eqjoinsel_inner</code> 的执行序列</h3>
+<p>多列统计（extended statistics）参与等值连接选择率估算时，会走 <code>OptCardMultiCols::optcard_cal_eqjoinsel_inner</code>（507.0.0 二进制中位于 <code>0x20E35F0</code>）。反汇编给出的调用顺序非常关键：</p>
+<pre><code class="language-asm">; 内表侧
+call optcard_set_up_attnum_order(candidate, order_inner, 1)   ; 0x20E374F, ecx=1
+; 外表侧
+call optcard_set_up_attnum_order(candidate, order_outer, 0)   ; 0x20E375F, ecx=0
+
+; 之后按 (内列数 + 外列数) 分配配对数组
+lea   eax, [r13 + r12]
+shl   eax, 5                    ; ×32 字节/列
+call  palloc(...)               ; 源码行 0x9FF 附近
+</code></pre>
+<p>随后对每一列取 MCV 值，调用 <code>FunctionCall2Coll(等式函数, collation, 左值, 右值)</code> 计算匹配度——这正是崩溃发生的位置（源码 2518 行）。</p>
+<p>所以 <code>order[]</code> 数组不是"仅供参考"的元数据，它决定了配对数组里第 i 个槽位存放的是哪一列的值与类型。</p>
+<h3 id="22-为什么-functioncall2coll-调到了-texteq">2.2 为什么 <code>FunctionCall2Coll</code> 调到了 <code>texteq</code></h3>
+<p>配对逻辑是按"统计对象所覆盖的列"取类型相等函数（opfamily 的等值函数）和 collation，再拿连接两侧对应列的 MCV 值去比较。当列序映射发生错位时：</p>
+<ul>
+<li>函数指针来自 <strong>text 列</strong> 的统计信息（所以是 <code>texteq</code>，而不是 <code>timestamp_eq</code>）；</li>
+<li>传入的第二个 Datum 来自 <strong>timestamp 列</strong> 的 MCV（8 字节微秒数）。</li>
+</ul>
+<p>两者不匹配的后果取决于类型对的"危险程度"：text→text 错配只是算错选择率（静默错误）；而 <code>text</code> 函数 + 定长 8 字节值，则会立刻崩。这一点在后面"必要条件矩阵"里得到了实验反证：把 timestamp 列换成 <code>nvarchar2</code> 后，同样的错位不再崩溃。</p>
+<h3 id="23-为什么是-gp-而不是普通-sigsegv">2.3 为什么是 #GP 而不是普通 SIGSEGV</h3>
+<p><code>texteq(Datum d1, Datum d2)</code> 的 text 参数是<strong>指针</strong>（varlena），函数体会先读取 varlena 头（1 字节或 4 字节长度标记），再比对内容。第二个参数是 timestamp 的 int64 值：</p>
+<ul>
+<li>值本身是 <code>0x000204AA6E9AA000</code>，落在 48–63 位的非规范区域；</li>
+<li>第一次 <code>mov</code> 自该地址取数即触发 #GP；</li>
+<li>Linux 将 #GP 映射为 <code>SIGSEGV</code>，<code>si_code=SI_KERNEL(128)</code>。</li>
+</ul>
+<p>这就是为什么"一个统计值"能直接干死一个后端：它被当成了内存地址。</p>
+<hr/>
+<h2 id="3-数据链路attnumclause-map-与列序数">3 数据链路：attnum、clause map 与列序数</h2>
+<p>要理解修复，先要理解崩溃前优化器内部维护的三样东西。</p>
+<h3 id="31-optcard_add_attnum建立候选">3.1 <code>optcard_add_attnum</code>：建立候选</h3>
+<p><code>optcard_add_attnum(RestrictInfo*, OptCboEsCandidate*)</code>（507.0.0，<code>0x20DE9C0</code>，1523 字节）从连接条件 <code>RestrictInfo</code> 中提取等值列对：</p>
+<ul>
+<li>直接 <code>Var</code>（tag <code>0x13A</code>）路径：从节点 <code>+0x28</code> 的 List 取出 2 个元素，每个调用一次 <code>optcard_read_attnum()</code>；</li>
+<li><code>RelabelType</code> 包裹（tag <code>0x152</code>）路径：先剥到 <code>+0x10</code> 的实参。</li>
+</ul>
+<p>每次 <code>read_attnum</code> 产出两个数：<strong>返回值</strong>与<strong>出参写回值</strong>。调用方随后：</p>
+<pre><code class="language-c">// 概要
+for each operand:
+    raw = optcard_read_attnum(node, &amp;mapped);
+bms_add_member_func(candidate-&gt;attnums_inner, raw_of_side1, ...);
+bms_add_member_func(candidate-&gt;attnums_outer, raw_of_side2, ...);
+optcard_add_clause_map(candidate,
+                       raw_side1, raw_side2,
+                       node_side1, node_side2,
+                       mapped_side1, mapped_side2);
+optcard_add_attnum_for_eqsel(candidate, ...);
+</code></pre>
+<h3 id="32-optcard_read_attnum同一个列的两副面孔">3.2 <code>optcard_read_attnum</code>：同一个列的两副面孔</h3>
+<p><code>optcard_read_attnum(Node*, int *out)</code>（<code>0x20DE380</code>）的关键行为：</p>
+<ol>
+<li><code>*out = 0</code>；</li>
+<li>如果节点最终是一个 <code>Var</code>，且它所指的 RTE 是<strong>子查询</strong>（<code>rtekind</code> 子查询分支），就从该子查询的 <code>targetList</code> 按 <code>resno</code> 找到对应的 <code>TargetEntry</code>；</li>
+<li>确认不是 resjunk、其 <code>expr</code> 是一个 <code>Var</code>；</li>
+<li>把<strong>这个 expr Var 的 attno（即基表列号）写入 <code>*out</code></strong>；</li>
+<li>函数<strong>返回</strong>入参 Var 自身的 <code>varattno</code>（即子查询输出列的位置）；</li>
+<li>其他 tag 返回 0 或 -1。</li>
+</ol>
+<p>也就是说：<code>raw</code> = 子查询输出位置，<code>mapped</code> = 基表实际列号。对普通基表列，两者相同；对"子查询输出列顺序被重排"的场景，两者不同。<strong>映射信息从第一天起就被算出来了，问题只是有人不用它。</strong></p>
+<h3 id="33-optcard_add_clause_map32-字节一列">3.3 <code>optcard_add_clause_map</code>：32 字节一列</h3>
+<p><code>optcard_add_clause_map(...)</code>（<code>0x20DE880</code>）为每个等值列对分配 32 字节，布局（反汇编实测）：</p>
+<table><thead><tr><th>偏移</th><th>内容</th></tr></thead><tbody><tr><td><code>+0x00</code></td><td>一侧的 raw attno（<code>read_attnum</code> 返回值）</td></tr><tr><td><code>+0x04</code></td><td>另一侧的 mapped attno（<code>*out</code>）</td></tr><tr><td><code>+0x08</code></td><td>后一侧的 raw attno</td></tr><tr><td><code>+0x0C</code></td><td>前一侧的 mapped attno</td></tr><tr><td><code>+0x10</code></td><td>节点指针 1（tag <code>0x144</code> 时取 <code>-&gt;[0x10]</code>）</td></tr><tr><td><code>+0x18</code></td><td>节点指针 2（同上）</td></tr></tbody></table>
+<p>链表头挂在 <code>candidate+0x70</code>。</p>
+<h3 id="34-optcard_set_up_attnum_order把列排进-order">3.4 <code>optcard_set_up_attnum_order</code>：把列排进 <code>order[]</code></h3>
+<p>旧实现（507.0.0 <code>0x20E2B30</code>，238 字节）每处理一个 clause map 单元：</p>
+<pre><code class="language-c">Bitmapset *b = bms_copy(is_inner ? candidate-&gt;attnums_inner
+                                 : candidate-&gt;attnums_outer);  // 源行 0xBFA
+int pos = 0;
+while ((a = bms_first_member(b)) &gt;= 0) {
+    int raw = is_inner ? entry-&gt;field_00    // raw attno
+                       : entry-&gt;field_08;   // raw attno
+    if (a == raw)
+        order[pos] = i;                     // 记录该列在候选中的名次
+    ...
+}
+bms_free(b, file, 0xC02);                   // 源行 0xC02
+</code></pre>
+<p>注意两点：</p>
+<ul>
+<li>位图来自 <code>candidate-&gt;attnums_inner/outer</code>，而它们是用 <strong>raw attno</strong> 建出来的；</li>
+<li>比较用的也是 <code>entry</code> 里的 <strong>raw attno</strong>。</li>
+</ul>
+<p>整条链路始终停留在"子查询输出列位置"这一层，<code>mapped</code> 字段（基表列号）从未被使用。</p>
+<h3 id="35-配对数组32-字节列">3.5 配对数组：32 字节/列</h3>
+<p><code>optcard_cal_eqjoinsel_inner</code> 在两次 <code>set_up_attnum_order</code> 之后，按 <code>(内列数+外列数) × 32</code> 字节分配数组，逐列填充 MCV/类型信息并调用等值函数。<code>order[]</code> 错位一个位置，配对数组里"值"与"类型/函数"就整体错配——直到某次 <code>texteq</code> 拿到 timestamp 值为止。</p>
+<hr/>
+<h2 id="4-根因">4 根因</h2>
+<h3 id="41-子查询投影序-vs-基表列序">4.1 子查询投影序 vs 基表列序</h3>
+<p>触发条件可以精确到一句话：</p>
+<blockquote>
+<p>多列统计对象覆盖的列集合，与"参与连接的那个子查询的输出列顺序"不一致。</p>
+</blockquote>
+<p>最小形态：</p>
+<pre><code class="language-sql">ANALYZE t_evt_two((ts_evt, cd_src));   -- 统计对象列序: timestamp, text
+
+SELECT ...
+FROM t_evt_two a
+LEFT JOIN (
+    SELECT a.cd_src, a.ts_evt, sum(amt_val)   -- 投影序: text, timestamp（反了）
+    ...
+    GROUP BY a.cd_src, a.ts_evt
+) y
+ON a.cd_src = y.cd_src
+AND a.ts_evt = y.ts_evt;
+</code></pre>
+<blockquote>
+<p>人类说：这种SQL形态非常常见，<code>sum() over(partition by)</code> 就是用来简化这种SQL的</p>
+</blockquote>
+<p>子查询的输出列是 <code>(cd_src, ts_evt)</code>，基表/统计对象是 <code>(ts_evt, cd_src)</code>。于是：</p>
+<ul>
+<li><code>read_attnum</code> 记录的 raw（子查询输出位置）与 mapped（基表列号）在这两列上互换；</li>
+<li>旧 <code>set_up_attnum_order</code> 用 raw 排序，<code>order[]</code> 把 timestamp 列排到 text 列的名次上；</li>
+<li>后续 <code>texteq</code> 与 timestamp MCV 配成一对。</li>
+</ul>
+<h3 id="42-错位如何变成类型错配">4.2 错位如何变成类型错配</h3>
+<p><code>order[]</code> 的语义是"当前侧第 i 个参与连接的列，在候选位图中的名次"。两侧的 <code>order[]</code> 交叉使用时，等值估算器按名次配对：</p>
+<pre><code>inner_order[0] -&gt; 槽位号 k
+outer_order[0] -&gt; 槽位号 m
+</code></pre>
+<p>只要一侧的名次集合整体偏移，<code>(函数, 左值, 右值)</code> 三元组里的函数与值就来自不同类型的列。text 的 <code>texteq</code> + timestamp 的 int64 值，正好构成"危险组合"。</p>
+<h3 id="43-为什么有时第二次才崩">4.3 为什么"有时第二次才崩"</h3>
+<p>现场观察到：同一条 SQL 有时第一次不崩、第二次崩；删表重建后首次执行即可崩（且与 <code>cursor_sharing</code> 无关，因为本来就是 off）。</p>
+<p>这与"规划路径/统计加载的时点"有关：<code>OptCardMultiCols</code> 只在多列统计信息可用、且走扩展统计估算分支时生效；计划缓存、统计对象重建、autoanalyze 时序都会影响首次规划是否真正进入该分支。实验室里（506.0.0.SPC0100）在 <code>ANALYZE</code> 后第一次 <code>EXPLAIN</code> 即崩，说明一旦进入该路径就是确定性崩溃。上述时序解释为<strong>推断</strong>，但"是否崩溃取决于是否进入多列统计估算路径"是实测结论。</p>
+<hr/>
+<h2 id="5-最小复现与必要条件">5 最小复现与必要条件</h2>
+<h3 id="51-最小崩溃-sql">5.1 最小崩溃 SQL</h3>
+<pre><code class="language-sql">SET enable_ai_stats = off;
+
+CREATE TABLE t_evt_two (
+  id_evt  nvarchar2(40),
+  ts_evt  timestamp(0) without time zone,
+  cd_src  nvarchar2(40),
+  amt_val numeric(18,4)
+);
+INSERT INTO t_evt_two VALUES
+ ('A0001','2018-01-01','11111',1000),
+ ('A0002','2018-01-01','11111',1000),
+ ('A0003','2018-01-01','11111',1000),
+ ('A0004','2018-01-01','11111',1000),
+ ('B0001','2019-01-01','11111',1000),
+ ('B0002','2019-01-01','11111',1000),
+ ('B0003','2019-01-01','11111',1000),
+ ('B0004','2019-01-01','11111',1000);
+
+ANALYZE t_evt_two((ts_evt, cd_src));   -- 多列统计：timestamp, text
+
+EXPLAIN
+WITH temp AS (
+  SELECT to_char(a.ts_evt,'yyyy-MM-dd') ts_evt, a.cd_src,
+         sum(a.amt_val) amt_val, sum(y.amt_val) y_amt
+  FROM t_evt_two a
+  LEFT JOIN (
+    SELECT a.cd_src, a.ts_evt, sum(amt_val) amt_val      -- 输出序与统计序相反
+    FROM t_evt_two a
+    WHERE a.ts_evt &gt;= to_date('2025-05-22','YYYY-MM-DD')
+      AND a.ts_evt &lt;= to_date('2026-05-22','YYYY-MM-DD')
+    GROUP BY a.cd_src, a.ts_evt
+  ) y
+  ON a.cd_src = y.cd_src
+ AND a.ts_evt = y.ts_evt
+  WHERE a.ts_evt &gt;= to_date('2025-05-22','YYYY-MM-DD')
+    AND a.ts_evt &lt;= to_date('2026-05-22','YYYY-MM-DD')
+  GROUP BY a.ts_evt, a.cd_src
+) SELECT * FROM temp a;
+</code></pre>
+<p>对象名全部做过替换，崩溃不受影响——说明缺陷与业务语义无关，只与"列序 × 统计 × 子查询"的形状有关。</p>
+<h3 id="52-必要条件矩阵50600spc0100单变量法">5.2 必要条件矩阵（506.0.0.SPC0100，单变量法）</h3>
+<table><thead><tr><th>变量</th><th>改动</th><th>结果</th><th>结论</th></tr></thead><tbody><tr><td><code>enable_ai_stats</code></td><td>关闭（现场配置）</td><td>崩</td><td>该估算路径受此开关门控</td></tr><tr><td><code>enable_ai_stats</code></td><td>默认开启</td><td>不崩</td><td>实验室必须显式关闭才复现</td></tr><tr><td>多列统计</td><td>删除统计对象，仅普通 <code>ANALYZE</code></td><td>不崩（2×EXPLAIN + 2×执行）</td><td>多列统计是必要条件</td></tr><tr><td>列类型组合</td><td>timestamp 换成 <code>nvarchar2</code></td><td>不崩</td><td>"定长按值 vs 变长指针"的混搭是崩溃的必要条件</td></tr><tr><td>子查询</td><td>改成基表自连接</td><td>不崩</td><td>分组派生表是必要条件</td></tr><tr><td>列序</td><td>子查询输出顺序与统计序对齐</td><td>不崩</td><td>列序错位是必要条件（且与 ON 条件书写顺序无关）</td></tr><tr><td>列数</td><td>去掉多余列，只留 timestamp + text</td><td>崩</td><td>两列即可，不需要宽表</td></tr><tr><td>索引/外层 CTE</td><td>全部移除</td><td>崩</td><td>非必要条件</td></tr></tbody></table>
+<p>负向结果都只跑了 2 次 <code>EXPLAIN</code> + 2 次执行，只能说"未触发"，不等于证明安全。</p>
+<hr/>
+<h2 id="6-官方补丁-hp0003-如何修复">6 官方补丁 HP0003 如何修复</h2>
+<h3 id="61-补丁包解剖">6.1 补丁包解剖</h3>
+<p>HP0003 是一个<strong>累计热补丁包</strong>，不是"只改两个函数"的小补丁。以内核热补丁成员 <code>GaussDB-Kernel_507.0.0_KERNELHP.0003.pat</code> 为例（本文实测使用与容器内核匹配的 euler-ha 2.10 x86_64 变体，ProgID <code>B0BE</code>，919,778 字节），其头部记录如下：</p>
+<table><thead><tr><th>字段</th><th>值</th></tr></thead><tbody><tr><td>CreationTime(GMT)</td><td>2026-10-29 09:23:02</td></tr><tr><td>ProgVersion</td><td><code>GAUSSDBV500R002C10</code></td></tr><tr><td>InnerPatNo</td><td>1</td></tr><tr><td>PatchVersion</td><td><code>b4a4e2e7da3e9be0b59027ff6ed9bf1</code></td></tr><tr><td>ProgID</td><td><code>B0BE</code>（构建绑定令牌，非产品版本号）</td></tr><tr><td>FuncAmount</td><td><strong>104</strong></td></tr><tr><td>CodeLen</td><td>345,280 字节</td></tr><tr><td>DataLen</td><td>61,912 字节</td></tr><tr><td>函数表</td><td>偏移 <code>0x221</code>，104 × 32 字节：<code>[u64 func_addr][u64 code_off][u64 data_off][u32 orig_len][u32 code_len]</code></td></tr><tr><td>代码基址</td><td><code>0x1710</code></td></tr><tr><td>目录</td><td>偏移 <code>0xF21</code>，126 × 16 字节</td></tr></tbody></table>
+<p>同一 tar 包内还有 <code>CMSERVERHP</code>（2 个函数）和 <code>OMHP</code> 两个成员，分别对应 CM Server 与运维侧；官方包又按 OS 拆成多个变体（Euler 2.5 / 2.10 / HCE 等），<strong>变体之间的 ProgID 不同，必须选与目标内核构建匹配的那一份</strong>。</p>
+<p>104 个被替换的函数里，只有两个属于 <code>optimizer_cbo_optcard_multicols_selectivity.cpp</code>：</p>
+<table><thead><tr><th>表项</th><th>函数</th><th>地址</th><th><code>orig_len</code></th><th><code>code_off</code></th><th><code>code_len</code></th></tr></thead><tbody><tr><td>#92</td><td><code>optcard_add_attnum(RestrictInfo*, OptCboEsCandidate*)</code></td><td><code>0x20DE9C0</code></td><td>1523 (<code>0x5F3</code>)</td><td><code>0x36740</code></td><td><code>0x818</code></td></tr><tr><td>#100</td><td><code>optcard_set_up_attnum_order(OptCboEsCandidate*, int*, bool)</code></td><td><code>0x20E2B30</code></td><td>238 (<code>0xEE</code>)</td><td><code>0x36F60</code></td><td><code>0x13D</code></td></tr></tbody></table>
+<p><code>orig_len</code> 与 507.0.0 基线二进制（build <code>19fa72ae</code>，2026-05-31，未 strip）的 <code>nm -S</code> 大小<strong>逐字节吻合</strong>：</p>
+<pre><code>0x20DE9C0  0x5F3  OptCardMultiCols::optcard_add_attnum(...)
+0x20E2B30  0xEE   OptCardMultiCols::optcard_set_up_attnum_order(...)
+</code></pre>
+<p>这是"补丁定位成功"的硬证据：不需要解析重定位表，函数长度 + 源码行指纹（<code>cmp eax, 0x13A</code> / <code>cmp eax, 0x152</code> / bbox id <code>mov edi, 0x646D</code>）就能唯一锁定。</p>
+<h3 id="62-旧代码-vs-新代码">6.2 旧代码 vs 新代码</h3>
+<p>旧 <code>optcard_set_up_attnum_order</code>（基线 507.0.0 与 507.0.T1 的反汇编逐条一致）：</p>
+<pre><code class="language-c">for each clause-map cell:
+    b = bms_copy(is_inner ? cand-&gt;attnums_inner      // raw attno 位图
+                          : cand-&gt;attnums_outer);
+    pos = 0;
+    while ((a = bms_first_member(b)) &gt;= 0) {
+        raw = is_inner ? entry-&gt;off_00 : entry-&gt;off_08;   // 原始 attno
+        if (a == raw) order[pos] = i;
+        ...
+    }
+    bms_free(b, file, 0xC02);
+</code></pre>
+<p>补丁版（blob #100，<code>0x13D</code> 字节）：</p>
+<pre><code class="language-c">for each clause-map cell:
+    b = optcard_make_attnums_by_clause_map(cand, is_inner);   // 重建位图
+    for each member a:
+        want = is_inner ? (entry-&gt;off_04 ?: entry-&gt;off_00)     // 优先 mapped
+                        : (entry-&gt;off_0C ?: entry-&gt;off_08);   // 优先 mapped
+        if (a == want) order[pos] = i;
+    bms_free(b);
+</code></pre>
+<p>补丁字节本身也对得上：</p>
+<ul>
+<li>只有 3 个间接调用槽，形如 <code>(this, cand, bool) → Bitmapset*</code>、<code>(Bitmapset*) → int</code>、<code>(Bitmapset*) → void</code>；</li>
+<li>引用符号组里恰好有 <code>optcard_make_attnums_by_clause_map</code>、<code>bms_first_member</code>、<code>bms_free</code>；</li>
+<li><strong>旧版必需的 <code>bms_copy</code> 已从符号组中消失</strong>；</li>
+<li>比较表达式 <code>off_04 ?: off_00</code> / <code>off_0C ?: off_08</code>，与基线里 <code>optcard_make_attnums_by_clause_map</code>（<code>0x20DD5D0</code>，123 字节）内部"取 mapped、为 0 取 raw"的逻辑逐字一致。</li>
+</ul>
+<h3 id="63-修复语义">6.3 修复语义</h3>
+<p><code>off_04 / off_0C</code> 正是 <code>optcard_read_attnum</code> 的子查询分支写回的<strong>基表列号</strong>。补丁做的事情就是：</p>
+<blockquote>
+<p>把"列名次"的计算基准，从子查询输出列位置（raw attno）切换为基表实际列号（mapped attno，取不到时回退 raw）。</p>
+</blockquote>
+<p>这与补丁说明的表述完全一致：<em>当连接一侧为子查询、其输出列顺序与基表列顺序不一致时，多列统计的 MCV 类型匹配可能配错类型；修复方式是先将子查询列解析为基表中实际对应的列，再查找多列统计信息与数据类型。</em></p>
+<p>映射后 <code>order[]</code> 的名次与基表统计数组的列序对齐，类型函数与值不再错配，<code>texteq(timestamp_datum)</code> 不再可能发生。</p>
+<h3 id="64-add_attnum-为什么也出现在补丁里">6.4 <code>add_attnum</code> 为什么也出现在补丁里</h3>
+<p>blob #92（2072 字节）与基线 1523 字节版本对位后，T_Var / RelabelType 两条路径、<code>read_attnum</code> 两次调用、<code>bms_add_member_func</code> 建 <code>cand+0x20/+0x28</code>、<code>add_clause_map</code> 的 <code>(raw, mapped)</code> 传参、<code>add_attnum_for_eqsel</code> 调用，全部一致；差异仅是热补丁编译产物：间接调用、<code>file/line</code> 实参被清零、bbox id。即<strong>采集逻辑没变，变的是消费逻辑</strong>。</p>
+<h3 id="65-为什么两个-507要以二进制版本为准">6.5 为什么"两个 507"要以二进制版本为准</h3>
+<p>环境中同名函数在两个构建里大小不同：</p>
+<table><thead><tr><th>构建</th><th>版本串</th><th><code>add_attnum</code></th><th><code>set_up_attnum_order</code></th><th><code>make_attnums_by_clause_map</code></th><th>状态</th></tr></thead><tbody><tr><td>容器内（overlay）</td><td><code>507.0.0 build 19fa72ae</code>（mr 27222，2026-05-31）</td><td>1523 B</td><td>238 B</td><td>123 B</td><td>补丁目标；旧逻辑</td></tr><tr><td>主机 <code>/root/gaussdb</code></td><td><code>507.0.T1 build c522022b</code>（mr 27532，2026-09-14）</td><td>1431 B</td><td>253 B</td><td>132 B</td><td>重新编译但<strong>仍是旧逻辑</strong></td></tr></tbody></table>
+<p>"507.0.T1" 不是笔误，是这份二进制自己内嵌的版本串（<code>gaussdb --version</code> 输出）。HP0003 的 <code>orig_len</code> 只与前者吻合，说明补丁面向 507.0.0 的 B071 线；507.0.T1 虽然构建更晚，反汇编仍是"bms_copy + 比 raw attno"，未包含此修复。做任何"是否已修复"的判断，必须核对<strong>二进制版本串 + 函数体</strong>，不能只看"507.0"这一层版本号。</p>
+<h3 id="66-热补丁如何落到正在运行的-pie-进程">6.6 热补丁如何落到正在运行的 PIE 进程</h3>
+<p>GaussDB 的热补丁不是 <code>dlopen</code> 插件，而是<strong>进程内按偏移改写 text 段指令</strong>。<code>gaussdb</code> 本身是 PIE（<code>ET_DYN</code>），每次启动 load base 随机，因此补丁加载分三步：</p>
+<ol>
+<li><strong>构建绑定</strong>：DN 把补丁头的 <code>ProgID</code> 与运行态 <code>g_aucPatchProgVer</code> 比对，不一致直接拒绝（日志 <code>Un-Matched prog ver: bin ver &lt;X&gt;, patch ver &lt;Y&gt;</code>）。</li>
+<li><strong>地址校验</strong>：补丁在段 <code>0xa0</code> 中存放目标内核 text 段的<strong>链接期偏移</strong>。运行态回调结构 <code>g_stPatchPieProcssCb</code> 记录 <code>+0x8</code> 加载基址、<code>+0x10</code> text 起始、<code>+0x18</code> text 结束；校验条件是：<br/>
+<code>seg0xa0 值 == (cb+0x10 - cb+0x8)</code><br/>
+即"补丁记录的 text 偏移 == 本次运行的 text 偏移"。不等则记录 <code>0x202727f4</code>（<code>patch_pie.c:446</code>）并置 <code>cb+0xa0 = 1</code>。</li>
+<li><strong>重定位改写</strong>：校验通过后，运行时地址 = <code>cb+0x8 + 补丁内偏移</code>，再写入替换后的指令字节；<code>+0xa0 = 1</code> 是<strong>粘性失败标志</strong>，一旦置位，后续加载/激活都直接返回 <code>0x202727f4</code>，必须重启进程才能重试。</li>
+</ol>
+<p>这条机制解释了现场容易误判的三件事：</p>
+<ul>
+<li><strong>PIE 不是拒绝原因</strong>。506 与 507 的内核都是 PIE，都能正常打补丁；补丁失败只说明"这份补丁不是为这个构建出的"。</li>
+<li>实测 506.0.0.SPC0100 标准部署（ProgID <code>A247</code>，HP0106 补丁）<code>seg0xa0 = 0xd75000</code>，运行态 <code>cb+0x10 - cb+0x8</code> 同为 <code>0xd75000</code>，校验通过——506 并无"PIE 问题"。</li>
+<li>507 实验容器（ProgID <code>B0BE</code>）<code>seg0xa0 = 0x1000000</code>，运行态 text 偏移同为 <code>0x1000000</code>，校验通过；此前一次 <code>0x202727f4</code> 的根因是<strong>先加载了不匹配的 85E2 变体</strong>，把粘性标志置 1，后续正确的 B0BE 补丁在未重启的进程上被直接拒绝；重启容器后加载即成功。</li>
+</ul>
+<hr/>
+<h2 id="7-处置验证与规避">7 处置、验证与规避</h2>
+<h3 id="71-实验环境的修复验证">7.1 实验环境的修复验证</h3>
+<p>在隔离的实验容器（507.0.0，build <code>19fa72ae</code>，非标准安装）上完成了 A/B 回跑：</p>
+<table><thead><tr><th>步骤</th><th>操作</th><th>结果</th></tr></thead><tbody><tr><td>A</td><td>加载 B0BE 后 <code>-a deactive</code>，执行复现 SQL</td><td>立即崩溃：<code>Connection has been closed by peer</code>，<code>gs_ctl status</code> 报 PID 文件非当前服务；与补丁前 11:54:18 的崩溃日志/core 一致</td></tr><tr><td>B</td><td>重启容器清粘性状态，自动加载补丁为 DEACTIVE，<code>-a active</code></td><td><code>[PATCH-SUCCESS] ACTIVE PATCH</code>，<code>-a list</code> 显示 <code>STATE: ACTIVE</code>，DN PID 未变化</td></tr><tr><td>C</td><td>补丁 ACTIVE 后连续两轮 setup + <code>EXPLAIN</code></td><td>均返回 <code>EXPLAIN_OK</code>，DN PID 未变化，无新 core</td></tr></tbody></table>
+<p>结论：<strong>HP0003 在线激活后，该复现用例不再崩溃；去激活则立即复现。</strong> 激活过程未重启 DN 进程，符合内核热补丁的设计预期。</p>
+<p>需要强调的边界：</p>
+<ul>
+<li>该容器是<strong>非标准安装</strong>（没有官方 patch 基线信息 <code>g_aucPatchBaseProgVer</code>），只能手工指定与内核构造匹配的补丁成员；</li>
+<li><code>gs_ctl hotpatch -a load/active</code> 的手工方式<strong>仅用于实验验证，不能用于生产</strong>；</li>
+<li>生产环境必须通过官方 tpops / gs_om 的补丁下发流程安装 HP0003 或更高版本。</li>
+</ul>
+<h3 id="72-生产处置">7.2 生产处置</h3>
+<ol>
+<li><strong>升级/打补丁</strong>：507.0.0 环境通过官方通道升级到 HP0003（或更高），这是唯一根治手段；</li>
+<li>打补丁前核对目标内核的构建令牌/版本串与补丁变体是否匹配（官方工具会自动完成这层校验）；</li>
+<li>若补丁加载失败，先看 DN 日志中的 <code>ProgID</code> 比对信息和 <code>0x202727f4</code>；后者意味着进程已被粘性标记，需要重启后才能重新加载正确补丁。</li>
+</ol>
+<p>未打补丁前的绕过手段（实验室矩阵中均消除了崩溃，但需逐条验证语义等价与代价）：</p>
+<ol>
+<li>删除/不建该多列统计对象——单列估算兜底，注意计划代价变化；</li>
+<li>调整子查询输出列顺序，与统计对象列序对齐；</li>
+<li>在语义允许时，把分组派生子查询改写为基表连接；</li>
+<li>与业务确认能否在会话级规避（<code>enable_ai_stats</code> 的开关方向取决于环境，不建议作为长期方案）。</li>
+</ol>
+<p>安全红线：<strong>绝不在生产上执行崩溃 SQL 或其 <code>EXPLAIN</code></strong> 去"复现确认"。诊断以 ffic 日志 + core 为准，复现只在一次性隔离实例上做。</p>
+<hr/>
+<h2 id="8-证据分级与结论">8 证据分级与结论</h2>
+<table><thead><tr><th>结论</th><th>证据等级</th></tr></thead><tbody><tr><td>崩溃帧与 <code>si_code=128</code>、Datum 解码为 timestamp 2018-01-01</td><td><strong>实测</strong>（core + 栈 + 十六进制计算）</td></tr><tr><td>多列统计 + 子查询列序错位 + 混合类型是崩溃必要条件</td><td><strong>实测</strong>（506 单变量矩阵，正向/负向均有记录）</td></tr><tr><td>旧 <code>set_up_attnum_order</code> 用 raw attno 排序</td><td><strong>实测</strong>（基线二进制反汇编）</td></tr><tr><td>补丁 #92/#100 的函数身份与目标版本</td><td><strong>实测</strong>（<code>orig_len</code> 精确匹配 <code>nm -S</code> + 代码指纹）</td></tr><tr><td>新 <code>set_up</code> 调用 <code>make_attnums_by_clause_map</code> 并优先 mapped 字段</td><td><strong>高置信推断</strong>（槽位数量/签名/返回值、符号组、取数逻辑逐字一致；未逐字节解析重定位表）</td></tr><tr><td><code>add_attnum</code> 语义未变</td><td><strong>实测</strong>（逐路径对位）</td></tr><tr><td>热补丁引擎支持 PIE；匹配条件是 ProgID + 补丁记录的 text 偏移</td><td><strong>实测</strong>（506/507 运行态回调字段 + 反汇编 patch_pie.c:446）</td></tr><tr><td>HP0003 激活后修复该用例</td><td><strong>实测</strong>（实验容器 A/B：deactive 崩、active 连续两轮通过，DN 未重启）</td></tr><tr><td>"第二次才崩"归因于计划缓存/统计时序</td><td><strong>推断</strong>（与观测一致，未单独实验）</td></tr></tbody></table>
+<p>一句话结论：<strong>这是一个"数据值被当作指针"的类型安全缺陷，根因是优化器在列序映射时使用了子查询层的列号而不是基表列号；HP0003 通过只改一个排序函数的取数基准，把 mapped 列号重新接回计算链路，从根本上消除了错位。补丁是累计热补丁（内核侧 104 个函数），可在 PIE 内核上在线加载、无需重启，但前提是补丁构建与目标内核严格匹配。</strong></p>
+<hr/>
+<h2 id="附录-a-符号与地址速查50700-build-19fa72ae">附录 A 符号与地址速查（507.0.0 build 19fa72ae）</h2>
+<table><thead><tr><th>符号</th><th>地址</th><th>大小</th></tr></thead><tbody><tr><td><code>OptCardMultiCols::optcard_add_attnum</code></td><td><code>0x20DE9C0</code></td><td>1523 B</td></tr><tr><td><code>OptCardMultiCols::optcard_read_attnum</code></td><td><code>0x20DE380</code></td><td>—</td></tr><tr><td><code>OptCardMultiCols::optcard_add_clause_map</code></td><td><code>0x20DE880</code></td><td>—</td></tr><tr><td><code>OptCardMultiCols::optcard_make_attnums_by_clause_map</code></td><td><code>0x20DD5D0</code></td><td>123 B</td></tr><tr><td><code>OptCardMultiCols::optcard_make_attnums_by_clause_map_eqjoinsel</code></td><td><code>0x20DD4E0</code></td><td>—</td></tr><tr><td><code>OptCardMultiCols::optcard_set_up_attnum_order</code></td><td><code>0x20E2B30</code></td><td>238 B</td></tr><tr><td><code>OptCardMultiCols::optcard_cal_eqjoinsel_inner</code></td><td><code>0x20E35F0</code></td><td>—</td></tr><tr><td><code>find_base_node</code></td><td><code>0x1E4BE40</code></td><td>—</td></tr><tr><td><code>vosPatchDealFeatureSegInfo</code>（507）</td><td><code>0x60D3F50</code></td><td>—</td></tr><tr><td><code>VosPatchPieProcBaseAddr64AddAndCheck</code>（507）</td><td><code>0x60D40C0</code></td><td>—</td></tr><tr><td><code>vosPatchDealFeatureSegInfo</code>（506）</td><td><code>0x58FCE80</code></td><td>—</td></tr><tr><td><code>vosPatchDealPieProcess</code>（506）</td><td><code>0x58FCD80</code></td><td>—</td></tr></tbody></table>
+<p>B0BE 补丁表项：#92（地址 <code>0x20DE9C0</code>，<code>code_off=0x36740</code>，<code>code_len=0x818</code>）、#100（地址 <code>0x20E2B30</code>，<code>code_off=0x36F60</code>，<code>code_len=0x13D</code>），代码区起点 <code>0x1710</code>，<code>seg0xa0 = 0x1000000</code>。</p>
+<h2 id="附录-b-复现安全要求">附录 B 复现安全要求</h2>
+<ul>
+<li>只在一次性、隔离、无他人共享的实例上执行；</li>
+<li>执行前确认可以随时重建该实例（崩溃会带走 DN）；</li>
+<li>每个变量单独变更，负向控制至少 2×EXPLAIN + 2×执行；</li>
+<li>结果等价性（行集/重复匹配/NULL/聚合）与计划代价都要复核，再考虑推广规避方案；</li>
+<li>复现产生的 core 含内存数据，禁止外传。</li>
+</ul>
+
+</div>
+</article>
+    </div>
+    
+    <div style="margin-top: 2em;">
+        
+        <a class="tag" href="../../tags/gaussdb/">gaussdb</a>
+        
+    </div>
+    
+</article>
+<div style="margin-top: 3em; display: flex; justify-content: space-between;">
+    
+    <a href="../gaussdb-table-of-pg-type-metadata-rewrite-union-all-silent-failure/">&larr; 【GaussDB】嵌套表类型（TABLE OF）的 pg_type 元数据重写与 UNION ALL 静默失效</a>
+    
+    
+    <a href="../gaussdb-how-i-used-ai-agent-to-adapt-flowable/">【GaussDB】看我怎么用AI做flowable适配 &rarr;</a>
+    
+</div>
+
+        </div>
+    </main>
+    <footer>
+        <div class="container">
+            <p>&copy; 2021-2026 DA-技术分享-静态站 &middot; Powered by <a href="https://halo.run" target="_blank">Halo</a> &middot; Static Mirror</p>
+            <p>湘ICP备2021015376号</p>
+        </div>
+    </footer>
+</body>
+</html>
