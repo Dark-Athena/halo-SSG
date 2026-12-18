@@ -6,6 +6,19 @@
     <description/>
     <language>zh-CN</language>
     <item>
+      <title>【GaussDB】TPOPS 25.1.30.10升级到26.861.0操作记录</title>
+      <link>https://www.darkathena.top/archives/gaussdb-tpops-upgrade-25-1-30-10-to-26-861-0-record</link>
+      <description>【GaussDB】TPOPS 25.1.30.10升级到26.861.0操作记录 背景 GaussDB 507已经发布了半年了，虽然我已经弄了容器可以自己做SQL测试，但是TPOPS环境还是没去弄，复现和排查一些TPOPS的问题时，只能反编译源码分析，无法实测验证（比如507版本新增的容灾组功能）。</description>
+      <pubDate>Thu, 17 Dec 2026 11:14:45 +0000</pubDate>
+    </item>
+    <item>
+      <title>【ORACLE】对Oracle24Shell(CVE-2026-127507)在19.13上完整利用链的研究</title>
+      <link>https://www.darkathena.top/archives/oracle-oracle24shell-cve-2026-127507-full-exploit-chain-19-13</link>
+      <description>【ORACLE】对Oracle24Shell(CVE-2026-127507)在19.13上完整利用链的研究 背景 前阵子Oracle爆了个预认证RCE，编号CVE-2026-127507，外面叫Oracle24Shell，CVSS 9.8，组件是XML DB(XDB)的HTTP认证解析器。描述很吓</description>
+      <pubDate>Thu, 17 Dec 2026 11:09:56 +0000</pubDate>
+      <category>ORACLE</category>
+    </item>
+    <item>
       <title>【GaussDB】DBeaver GaussDB 增强版发布</title>
       <link>https://www.darkathena.top/archives/gaussdb-dbeaver-gaussdb-zeng-qiang-ban-fa-bu</link>
       <description>【GaussDB】DBeaver GaussDB 增强版发布 https://github.com/huaweicloud-samples/database-gaussdb-ecosystem/releases/tag/dbeaver-gaussdb-26.1.5-20261204 盯这个仓库好久了</description>
@@ -301,19 +314,6 @@
       <link>https://www.darkathena.top/archives/duckdb-connect-oracle-gaussdb</link>
       <description>【DuckDB】一条 SQL 同时连接 Oracle 和 GaussDB 前言 在数据迁移、数据比对、异构数据库运维等场景中，经常需要同时查询多个不同类型的数据库。DuckDB 作为一款嵌入式分析型数据库，支持通过扩展连接多种外部数据源。本文将演示如何在一条 SQL 中同时连接 Oracle 和 G</description>
       <pubDate>Sat, 23 May 2026 08:37:47 +0000</pubDate>
-    </item>
-    <item>
-      <title>给本地的 LM Studio 装上手脚和眼睛</title>
-      <link>https://www.darkathena.top/archives/Install-limbs-for-the-local-lmstudio-v2</link>
-      <description>给本地的 LM Studio 装上手脚和眼睛 LM Studio 官网下载安装后，默认只能进行对话——既不能搜索网络，也无法操作本地文件，更无法自动完成浏览器登录等操作。 但从 LM Studio 0.3.17 起，官方支持添加 MCP Server，通过配置不同的 MCP Server，即可赋予本</description>
-      <pubDate>Sat, 23 May 2026 08:36:19 +0000</pubDate>
-      <category>AI</category>
-    </item>
-    <item>
-      <title>频繁 DROP/CREATE TABLE 在 PostgreSQL 中的问题及解决思路</title>
-      <link>https://www.darkathena.top/archives/Issues-and-Solutions-for-Frequent-DROP-CREATE-TABLE-in-PostgreSQL</link>
-      <description>【postgresql】频繁 DROP/CREATE TABLE 在 PostgreSQL 中的问题及解决思路 如果某个应用程序设计成了频繁drop table /create table ,而且连的是postgresql数据库，这样有什么问题？在应用程序不改的情况下如何解决这个问题？ 一、核心问题</description>
-      <pubDate>Sat, 23 May 2026 08:36:15 +0000</pubDate>
     </item>
   </channel>
 </rss>

@@ -5,6 +5,16 @@
     <priority>1.0</priority>
   </url>
   <url>
+    <loc>https://www.darkathena.top/archives/oracle-oracle24shell-cve-2026-127507-full-exploit-chain-19-13</loc>
+    <lastmod>2026-12-17</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.darkathena.top/archives/gaussdb-tpops-upgrade-25-1-30-10-to-26-861-0-record</loc>
+    <lastmod>2026-12-17</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://www.darkathena.top/archives/gaussdb-b-mode-merge-invalid-column-reference-insert-values-collation-mismatch</loc>
     <lastmod>2026-12-12</lastmod>
     <priority>0.8</priority>

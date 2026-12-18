@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>【GaussDB】TPOPS 25.1.30.10升级到26.861.0操作记录 - DA-技术分享-静态站</title>
+    <meta name="description" content="【GaussDB】TPOPS 25.1.30.10升级到26.861.0操作记录 背景 GaussDB 507已经发布了半年了，虽然我已经弄了容器可以自己做SQL测试，但是TPOPS环境还是没去弄，复现和排查一些TPOPS的问题时，只能反编译源码分析，无法实测验证（比如507版本新增的容灾组功能）。">
+    <link rel="alternate" type="application/rss+xml" title="DA-技术分享-静态站 RSS" href="../../rss.xml">
+    <style>
+        :root {
+            --bg: #fff;
+            --text: #1a1a2e;
+            --text-secondary: #666;
+            --accent: #0066cc;
+            --accent-hover: #0052a3;
+            --border: #e5e7eb;
+            --code-bg: #f6f8fa;
+            --header-bg: #f8f9fa;
+            --max-width: 900px;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #1a1a2e;
+                --text: #e0e0e0;
+                --text-secondary: #aaa;
+                --accent: #4da6ff;
+                --accent-hover: #80bfff;
+                --border: #333;
+                --code-bg: #2a2a3e;
+                --header-bg: #16213e;
+            }
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.7;
+            min-height: 100vh;
+        }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { color: var(--accent-hover); text-decoration: underline; }
+        .container { max-width: var(--max-width); margin: 0 auto; padding: 0 20px; }
+        header {
+            background: var(--header-bg);
+            border-bottom: 1px solid var(--border);
+            padding: 16px 0;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        header .container { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+        .site-title { font-size: 1.3em; font-weight: 700; color: var(--text); }
+        .site-title:hover { text-decoration: none; color: var(--text); }
+        nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        nav a {
+            color: var(--text-secondary);
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 0.9em;
+            transition: background 0.2s;
+        }
+        nav a:hover { background: var(--border); color: var(--text); text-decoration: none; }
+        main { padding: 30px 0; min-height: 60vh; }
+        footer {
+            border-top: 1px solid var(--border);
+            padding: 20px 0;
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 0.85em;
+        }
+        footer a { color: var(--text-secondary); }
+        h1 { font-size: 1.8em; margin-bottom: 0.5em; line-height: 1.3; }
+        h2 { font-size: 1.4em; margin: 1.5em 0 0.5em; padding-bottom: 0.3em; border-bottom: 1px solid var(--border); }
+        h3 { font-size: 1.2em; margin: 1.2em 0 0.4em; }
+        pre {
+            background: var(--code-bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 16px;
+            overflow-x: auto;
+            font-size: 0.9em;
+            line-height: 1.5;
+        }
+        code {
+            font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+            font-size: 0.9em;
+        }
+        :not(pre) > code {
+            background: var(--code-bg);
+            padding: 2px 6px;
+            border-radius: 3px;
+        }
+        img { max-width: 100%; height: auto; border-radius: 4px; }
+        table { border-collapse: collapse; width: 100%; margin: 1em 0; }
+        th, td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; }
+        th { background: var(--header-bg); font-weight: 600; }
+        blockquote {
+            border-left: 4px solid var(--accent);
+            padding: 8px 16px;
+            margin: 1em 0;
+            color: var(--text-secondary);
+            background: var(--header-bg);
+        }
+        .tag { display: inline-block; background: var(--code-bg); border: 1px solid var(--border); padding: 2px 10px; border-radius: 12px; font-size: 0.85em; margin: 2px; }
+        .tag:hover { background: var(--border); text-decoration: none; }
+        .meta { color: var(--text-secondary); font-size: 0.9em; margin-bottom: 1em; }
+        .meta span { margin-right: 16px; }
+        .post-list { list-style: none; }
+        .post-list li { padding: 12px 0; border-bottom: 1px solid var(--border); }
+        .post-list .date { color: var(--text-secondary); font-size: 0.85em; min-width: 100px; display: inline-block; }
+        .post-list .title { font-size: 1.05em; }
+        .excerpt { color: var(--text-secondary); font-size: 0.9em; margin-top: 4px; }
+        .category-header { margin: 2em 0 0.5em; font-weight: 600; }
+        .page-header { margin-bottom: 1.5em; }
+        .page-header p { color: var(--text-secondary); margin-top: 0.3em; }
+        .back-link { display: inline-block; margin-bottom: 1em; font-size: 0.9em; }
+        @media (max-width: 768px) {
+            header .container { flex-direction: column; align-items: flex-start; }
+            nav { gap: 4px; }
+            nav a { padding: 3px 6px; font-size: 0.82em; }
+            h1 { font-size: 1.5em; }
+            .post-list .date { display: block; margin-bottom: 2px; }
+        }
+    </style>
+    
+</head>
+<body>
+    <header>
+        <div class="container">
+            <a class="site-title" href="../../">DA-技术分享-静态站</a>
+            <nav>
+                <a href="../../">首页</a>
+                <a href="../">文章归档</a>
+                <a href="../../tags/">标签</a>
+                <a href="../../moments/">记事本</a>
+                <a href="../../online-tools/">在线工具</a>
+                <a href="../../CV/">关于我</a>
+            </nav>
+        </div>
+    </header>
+    <main>
+        <div class="container">
+            
+<a class="back-link" href="../">&larr; 返回文章列表</a>
+<article>
+    <h1>【GaussDB】TPOPS 25.1.30.10升级到26.861.0操作记录</h1>
+    <div class="meta">
+        
+        <span>2026-12-17</span>
+        
+        <span>1 阅读</span>
+        
+    </div>
+    <div class="post-body">
+        <article class="joe_detail__article animated fadeIn center-img line-numbers">
+<div id="post-inner">
+
+<h1 id="gaussdbtpops-2513010升级到268610操作记录">【GaussDB】TPOPS 25.1.30.10升级到26.861.0操作记录</h1>
+<h2 id="背景">背景</h2>
+<p>GaussDB 507已经发布了半年了，虽然我已经弄了容器可以自己做SQL测试，但是TPOPS环境还是没去弄，复现和排查一些TPOPS的问题时，只能反编译源码分析，无法实测验证（比如507版本新增的容灾组功能）。今天就把我本地的506的TPOPS升上去，即25.1.30.10  升级到 26.861.0 。</p>
+<p>本文遵照官方文档步骤执行，没有什么特殊的点，就一个普普通通的执行记录。</p>
+<p>注意，根目录可用空间需在100GB以上，我之前为了节省磁盘空间，特意只弄了130GB，首次装TPOPS时，空间是够的，但是装完后就不够了，在升级时也有同样的检查，所以这次我把根目录空间扩大到了256GB。</p>
+<h2 id="实操记录">实操记录</h2>
+<p>先在data下建了个tpops-26.861.0.0目录，把TPOPS-GaussDB-Server* /DBS-GaussDB-Kernel* /DBS-GaussDB-Euler* 传了上去</p>
+<pre><code class="language-bash">[root@gaussdb-tpops ~]# cd /data
+[root@gaussdb-tpops data]# ll
+total 1621168
+-rwxr-x--- 1 root    root         1660071126 Oct  9  2025 DBS-docker-service_25.1.30.10.202504291518.107839693_all.tar.gz
+drwxr-xr-x 9 service servicegroup        177 Dec 15 14:15 docker-service
+drwxr-xr-x 5 root    root                138 Dec  2 14:57 tmp_luban
+drwxr-xr-x 5 root    root                115 Dec  2 15:00 tmp_static
+drwxr-xr-x 2 root    root                138 Dec  2 15:18 tmp_x
+drwxr-xr-x 2 root    root               4096 Dec 15 10:00 tpops-26.861.0.0
+[root@gaussdb-tpops data]# cd tpops-26.861.0.0/
+[root@gaussdb-tpops tpops-26.861.0.0]# ll
+total 6102024
+-rw-r--r-- 1 root root  690823271 Dec 15 09:40 DBS-DBMind-Manual_V2.0_26.861.0.0.20260531162047.tar.gz
+-rw-r--r-- 1 root root        490 Dec 15 09:40 DBS-DBMind-Manual_V2.0_26.861.0.0.20260531162047.tar.gz.asc
+-rw-r--r-- 1 root root       8690 Dec 15 09:40 DBS-DBMind-Manual_V2.0_26.861.0.0.20260531162047.tar.gz.p7s
+-rw-r--r-- 1 root root  457139209 Dec 15 09:40 DBS-GaussDB-Euler-Kernel_x86_64_V2.0-10.0.0_26.861.0.0.1109004653171008.tar.gz
+-rw-r--r-- 1 root root        490 Dec 15 09:39 DBS-GaussDB-Euler-Kernel_x86_64_V2.0-10.0.0_26.861.0.0.1109004653171008.tar.gz.asc
+-rw-r--r-- 1 root root       8690 Dec 15 09:39 DBS-GaussDB-Euler-Kernel_x86_64_V2.0-10.0.0_26.861.0.0.1109004653171008.tar.gz.p7s
+-rw-r--r-- 1 root root  812628444 Dec 15 09:40 DBS-GaussDB-Kernel_x86_64_V2.0-10.0.0_26.861.0.0.1109004653171008.tar.gz
+-rw-r--r-- 1 root root        490 Dec 15 09:39 DBS-GaussDB-Kernel_x86_64_V2.0-10.0.0_26.861.0.0.1109004653171008.tar.gz.asc
+-rw-r--r-- 1 root root       8690 Dec 15 09:39 DBS-GaussDB-Kernel_x86_64_V2.0-10.0.0_26.861.0.0.1109004653171008.tar.gz.p7s
+-rw-r--r-- 1 root root 4287804916 Dec 15 09:40 TPOPS-GaussDB-Server_x86_64_V2.0_26.861.0.20260601164122.132474918.tar.gz
+-rw-r--r-- 1 root root        490 Dec 15 09:39 TPOPS-GaussDB-Server_x86_64_V2.0_26.861.0.20260601164122.132474918.tar.gz.asc
+-rw-r--r-- 1 root root       8690 Dec 15 09:39 TPOPS-GaussDB-Server_x86_64_V2.0_26.861.0.20260601164122.132474918.tar.gz.p7s
+</code></pre>
+<p>把TPOPS-GaussDB-Server*解压到 /data/docker-service/upgrade/</p>
+<pre><code class="language-bash">[root@gaussdb-tpops tpops-26.861.0.0]# tar -xf TPOPS-GaussDB-Server_x86_64_V2.0_26.861.0.20260601164122.132474918.tar.gz  -C /data/docker-service/upgrade/
+[root@gaussdb-tpops tpops-26.861.0.0]# cd /data/docker-service/upgrade/
+[root@gaussdb-tpops upgrade]# ll
+total 4
+drwx------ 2 root root 4096 Jun  1  2026 TPOPS-GaussDB-Server
+[root@gaussdb-tpops upgrade]# cd TPOPS-GaussDB-Server/
+[root@gaussdb-tpops TPOPS-GaussDB-Server]# ll
+total 4213132
+-rw------- 1 root root 1813892226 Jun  1  2026 DBS-docker-service_x86_64_V2.0_26.861.0.202605181411.131753394.tar.gz
+-rw------- 1 root root   24653646 Jun  1  2026 DBS-GaussDBConsole-Server_V2.0_26.861.0.0.1109314976452864.tar.gz
+-rw------- 1 root root 1233813971 Jun  1  2026 DBS-GaussDB-Server_V2.0_26.861.0.0.1109314976452864.tar.gz
+-rw------- 1 root root 1137147452 Jun  1  2026 DBS-Platform-Server_V2.0_26.861.0.0.1109314976452864.tar.gz
+-rw------- 1 root root  104731804 Jun  1  2026 GaussDB_OS_PATCH_V2.0_26.861.0.0.20260519184126.zip
+[root@gaussdb-tpops TPOPS-GaussDB-Server]#
+</code></pre>
+<p>把 DBS-docker-service* 解压到/data/docker-service/upgrade</p>
+<pre><code class="language-bash">[root@gaussdb-tpops TPOPS-GaussDB-Server]# tar -xf DBS-docker-service_x86_64_V2.0_26.861.0.202605181411.131753394.tar.gz -C /data/docker-service/upgrade
+
+[root@gaussdb-tpops TPOPS-GaussDB-Server]# ll
+total 4213132
+-rw------- 1 root root 1813892226 Jun  1  2026 DBS-docker-service_x86_64_V2.0_26.861.0.202605181411.131753394.tar.gz
+-rw------- 1 root root   24653646 Jun  1  2026 DBS-GaussDBConsole-Server_V2.0_26.861.0.0.1109314976452864.tar.gz
+-rw------- 1 root root 1233813971 Jun  1  2026 DBS-GaussDB-Server_V2.0_26.861.0.0.1109314976452864.tar.gz
+-rw------- 1 root root 1137147452 Jun  1  2026 DBS-Platform-Server_V2.0_26.861.0.0.1109314976452864.tar.gz
+-rw------- 1 root root  104731804 Jun  1  2026 GaussDB_OS_PATCH_V2.0_26.861.0.0.20260519184126.zip
+</code></pre>
+<p>移动DBS-* 和 GaussDB_* 到/data/docker-service/upgrade/docker-service/pkgs/ 目录下</p>
+<pre><code class="language-bash">[root@gaussdb-tpops TPOPS-GaussDB-Server]# mv DBS-* GaussDB_* /data/docker-service/upgrade/docker-service/pkgs/
+[root@gaussdb-tpops TPOPS-GaussDB-Server]# ll
+total 0
+[root@gaussdb-tpops TPOPS-GaussDB-Server]# 
+
+</code></pre>
+<p>把DBS-GaussDB-Kernel* 和DBS-GaussDB-Euler* 复制到 /data/docker-service/upgrade/docker-service/pkgs/</p>
+<pre><code class="language-bash">[root@gaussdb-tpops pkgs]# cp /data/tpops-26.861.0.0/DBS-GaussDB-Kernel* .
+[root@gaussdb-tpops pkgs]# cp /data/tpops-26.861.0.0/DBS-GaussDB-Euler* .
+
+</code></pre>
+<p>执行检查脚本,如果机器性能差，尤其是磁盘慢的，这步执行时间会非常长，因为这个检查会复制大量文件，建议在网络稳定的终端上执行。</p>
+<p>另外，如果没有明确要升级，则不建议执行这个预检查。这里我踩了个坑，预检查完后，我重启了下服务器，发现有些容器启不来了，后面是让workbuddy用glm去修好了才能继续升级的。</p>
+<pre><code class="language-bash">[root@gaussdb-tpops docker-service]# sh appctl.sh precheck upgrade_all
+Start to upgrade docker-service. Please wait 5-10 minutes...
+[OK] 25.1.30.10.202504291518.107839693 upgrade to 26.861.0.202605181411.131753394 is supported
+Upgrade docker-service successfully
+*** PRECHECK BASE SETTINGS ***
+ check system dir              |  OK
+ check secc                    |  OK: Installed secc 1.2.1.
+ check pgp signature key       |  OK
+ check scp                     |  OK
+ check custom dir              |  OK
+*** PRECHECK PACKAGES ***
+ check GaussDB_OS_PATCH_V2.0_26.861.0.0.20260519184126.zip unzip |  OK
+ check DBS-GaussDB-Server_V2.0_26.861.0.0.1109314976452864.tar.gz untar |  OK
+ check DBS-Platform-Server_V2.0_26.861.0.0.1109314976452864.tar.gz untar |  OK
+ check DBS-GaussDBConsole-Server_V2.0_26.861.0.0.1109314976452864.tar.gz untar |  OK
+ check DBS-GaussDB-Kernel_x86_64_V2.0-10.0.0_26.861.0.0.1109004653171008.tar.gz signature |  OK
+ check DBS-GaussDB-Euler-Kernel_x86_64_V2.0-10.0.0_26.861.0.0.1109004653171008.tar.gz signature |  OK
+*** PRECHECK NODE ENVIRONMENT ***
+Now doing precheck upgrade for 192.168.163.117
+[WARNING]-[check_ntp_server]===&gt;[192.168.163.117: No clock source is configured.]
+[WARNING]-[check_dir_mount]===&gt;[192.168.163.117: /opt/sftphome was not mounted.]
+[WARNING]-[check_dir_mount]===&gt;[192.168.163.117: /opt/cloud was not mounted.]
+[WARNING]-[check_dir_mount]===&gt;[192.168.163.117: /opt/influxdb was not mounted.]
+[WARNING]-[check_dir_mount]===&gt;[192.168.163.117: /opt/docker was not mounted.]
+[WARNING]-[check_dir_mount]===&gt;[192.168.163.117: /opt/cloud/logs was not mounted.]
+[WARNING]-[check_dir_mount]===&gt;[192.168.163.117: /opt/gaussdb was not mounted.]
+[WARNING]-[check_dir_mount]===&gt;[192.168.163.117: The directory total size check not OK, all mount at [/] available are 172GB in total but 1000GB required.]
+Precheck all completed.
+[root@gaussdb-tpops docker-service]# 
+</code></pre>
+<blockquote>
+<h2 id="根因">根因</h2>
+<ol>
+<li><code>precheck upgrade_all</code> 的自升级步骤会用新版本的 <strong>未渲染模板</strong> 覆盖 <code>/opt/cloud/common/render/render_args.yml</code>。新文件带 29 行 <code>{占位符}</code>，而且<strong>没有 <code>service_user_id</code> / <code>service_group_id</code></strong> 这两个 key。</li>
+<li>旧容器的 <code>start.sh</code> 启动时要从这个文件读 UID 来重建容器内的 <code>service</code> 用户。读不到就建成 <strong>uid 1000</strong>，或者干脆建不出来（kafka 容器）。</li>
+<li>宿主机上 <code>service</code> 实际是 <strong>uid 1010</strong>，<code>/opt/cloud</code> 下 2749 个文件都属于 1010。于是 <code>su - service</code> 后的进程没有写权限，zk 报 <code>Permission denied: audit.log</code>，kafka 报 <code>su: user service does not exist</code>，全部卡在启动循环里。</li>
+</ol>
+<p>容器 <code>restart policy=no</code> 是 TPOPS 的设计（靠 service 用户 crontab 的 <code>monitor.py</code> 拉起），不是故障原因。</p>
+<h2 id="当前状态">当前状态</h2>
+<table><thead><tr><th>项目</th><th>状态</th></tr></thead><tbody><tr><td>gaussdb（元数据库）/ influxdb / tpops_sftp</td><td>Exited(255)，未启动</td></tr><tr><td>zookeeper / kafka</td><td>容器 Up，但进程没起来，2181 / 8601 <strong>未监听</strong></td></tr><tr><td>11 个应用容器</td><td>Up，但日志里 <code>connect zookeeper failed, start process will exit</code>，整机只有 22 端口在监听</td></tr><tr><td><code>/opt/cloud/logs/*</code></td><td>有 699 个文件被错误 chown 成 uid 1000</td></tr><tr><td><code>render_args.yml</code></td><td>已是新模板（16:22:55 覆盖）</td></tr><tr><td><code>monitor_container.sh</code></td><td>已被 stop（history 里看到），目前无监控进程</td></tr></tbody></table>
+<h2 id="需要主人确认的一点">需要主人确认的一点</h2>
+<p>sudo 日志显示 16:22:17 和 16:22:52 两次执行的是 <strong><code>appctl.sh upgrade gaussdb</code></strong>，而不是 <code>precheck upgrade gaussdb</code>。按 appctl.sh 的代码，前者只会由 <code>upgrade_all</code> exec 出来。好消息是两次都停在 <code>Precheck failed</code>，<strong>没有进入容器/镜像替换阶段</strong>；但预检查阶段本身有副作用：覆盖了 render_args.yml，并重新生成了 CA / kafka / dubbo 证书（<code>/etc/pki/CA/newcerts/01.pem</code>、<code>02.pem</code>）。</p>
+<h2 id="建议修复方案待确认后执行">建议修复方案（待确认后执行）</h2>
+<ol start="0">
+<li>备份当前 <code>render_args.yml</code>（保留新模板，升级时还要用）。</li>
+<li>用升级前的正常副本恢复：<code>backup/package/cloud/common/render/render_args.yml</code> → <code>/opt/cloud/common/render/</code>（已确认含 <code>service_user_id: 1010</code>）。</li>
+<li>把 <code>/opt/cloud/logs</code> 下属于 uid 1000 的文件 chown 回 <code>1010:1010</code>。</li>
+<li>按顺序重启容器：gaussdb → influxdb → sftp → zk → kafka → 应用容器。</li>
+<li>预检查通过后直接接着跑 <code>upgrade_all</code>，<strong>中间不要再重启</strong>。因为预检查每跑一次都会再次覆盖这个文件。</li>
+</ol>
+<p>⚠️ 有一个风险要特别注意：gaussdb 容器挂载了宿主机的 <code>/home/service</code>。在 <code>render_args.yml</code> 恢复之前<strong>不要手动 <code>docker start gaussdb_x86_64_2.0.2409.4</code></strong>，它的 <code>start.sh</code> 里有 <code>userdel -rf service</code>，有删掉宿主机 <code>/home/service</code> 内容的可能。执行第 3 步前我会先确认这个容器的 start.sh 逻辑。</p>
+<p>两件事请回复我：① 16:22 那两次是不是您手动跑了 <code>upgrade_all</code>？② 是否按上面的方案执行？</p>
+</blockquote>
+<blockquote>
+<p>① 是的，② 按你的方案执行</p>
+</blockquote>
+<p>执行升级</p>
+<pre><code class="language-bash">Start to upgrade docker-service. Please wait 5-10 minutes...
+Upgrade docker-service successfully
+*** PRECHECK BASE SETTINGS ***
+ check system dir              |  OK
+ check secc                    |  OK: Installed secc 1.2.1
+ check pgp signature key       |  OK
+ check scp                     |  OK
+ check custom dir              |  OK
+*** PRECHECK NODE ENVIRONMENT ***
+Now doing precheck upgrade for 192.168.163.117
+[WARNING]-[check_ntp_server]===&gt;[192.168.163.117: No clock source is configured.]
+[WARNING]-[check_dir_mount]===&gt;[192.168.163.117: /opt/sftphome was not mounted.]
+[WARNING]-[check_dir_mount]===&gt;[192.168.163.117: /opt/cloud was not mounted.]
+[WARNING]-[check_dir_mount]===&gt;[192.168.163.117: /opt/influxdb was not mounted.]
+[WARNING]-[check_dir_mount]===&gt;[192.168.163.117: /opt/docker was not mounted.]
+[WARNING]-[check_dir_mount]===&gt;[192.168.163.117: /opt/cloud/logs was not mounted.]
+[WARNING]-[check_dir_mount]===&gt;[192.168.163.117: /opt/gaussdb was not mounted.]
+[WARNING]-[check_dir_mount]===&gt;[192.168.163.117: The directory total size check not OK, all mount at [/] available are 171GB in total but 1000GB required.]
+Precheck all completed.
+*** BUILD MICRO SERVICE IMAGES ***
+ untar service                 |  OK
+ check service origin packages |  OK
+ load docker base image        |  OK
+ build &amp; save rm-monitor       |  OK
+ build &amp; save wfs-ha           |  OK
+ build &amp; save luban            |  OK
+ build &amp; save GaussDB-open-api |  OK
+ build &amp; save GaussDB-aps      |  OK
+ build &amp; save GaussDB-instancemanager |  OK
+ build &amp; save GaussDB-backupmanager |  OK
+ build &amp; save zookeeper        |  OK
+ build &amp; save kafka            |  OK
+[NOTICE] Build 9 images: [rm-monitor wfs-ha luban GaussDB-open-api GaussDB-aps GaussDB-instancemanager GaussDB-backupmanager zookeeper kafka]
+ unload docker base image      |  OK
+*** DISTRIBUTE PACKAGES ***
+ check packages                |  OK
+ distribute service packages   |  OK
+[NOTICE] Upgrade 10 services: [DBS-monitor-service_.*.tar.gz DBS-rds-ha-admin_.*.tar.gz DBS-resource-manager_.*.tar.gz DBS-workflow_.*.tar.gz GaussDB-Static_.*.tar.gz DBS-luban_.*.tar.gz DBS-GaussDB-open-api_.*.tar.gz DBS-GaussDB-aps_.*.tar.gz DBS-GaussDB-instancemanager_.*.tar.gz DBS-GaussDB-backupmanager_.*.tar.gz]
+ distribute data packages      |  OK
+[NOTICE] Upgrade 3 datas: [DBS-GaussDB-feature-data_.*.tar.gz DBS-platform-data_.*.tar.gz DBS-GaussDB-data_.*.tar.gz]
+ distribute sftp packages      |  OK
+[NOTICE] Upgrade 4 packages: [DBS-GaussDB-agent.*.tar.gz GaussDB_OS_PATCH.*.zip DBS-GaussDB-Kernel_x86_64.*.tar.gz DBS-GaussDB-Euler-Kernel_x86_64.*.tar.gz]
+Start to init manifest...
+init manifest successful for 192.168.163.117.
+Start to upgrade ip=192.168.163.117
+tput: unknown terminal "unknown"
+======== current level: patch ========
+  patch                   |  complete      3s
+  base_env                |  complete      0s
+
+tput: unknown terminal "unknown"163.117 [2/19; 11s/16m30s] ==&gt; 1.11%
+======== current level: base_enviornment ========
+  gaussdb                 |  complete      0s
+  cadvisor                |  complete      1m40s
+  sftp                    |  complete      1m41s
+  influxdb                |  complete      1m53s
+
+tput: unknown terminal "unknown"163.117 [6/19; 2m8s/15m3s] ==&gt; 14.17%
+======== current level: PlatformData ========
+  platform-data           |  complete      2m25s
+
+tput: unknown terminal "unknown"163.117 [7/19; 4m42s/16m56s] ==&gt; 27.76%
+======== current level: Zookeeper ========
+  zookeeper               |  complete      1m27s
+  GaussDB-feature-data    |  complete      48s
+  GaussDB-data            |  complete      3m57s
+
+tput: unknown terminal "unknown"163.117 [10/19; 8m51s/19m21s] ==&gt; 45.74%
+======== current level: Kafka ========
+  kafka                   |  complete      51s
+
+tput: unknown terminal "unknown"163.117 [11/19; 9m45s/19m18s] ==&gt; 50.52%
+======== current level: docker_service ========
+  rm-monitor              |  complete      5m44s
+  wfs-ha                  |  complete      6m33s
+
+tput: unknown terminal "unknown"163.117 [13/19; 16m21s/24m9s] ==&gt; 67.70%
+======== current level: gaussdb_service ========
+  luban                   |  complete      7m21s
+  GaussDB-open-api        |  complete      7m53s
+  GaussDB-aps             |  complete      7m49s
+  GaussDB-instancemanager |  complete      9m56s
+  GaussDB-backupmanager   |  complete      7m40s
+
+tput: unknown terminal "unknown"163.117 [18/19; 26m22s/28m42s] ==&gt; 91.87%
+======== current level: post_service ========
+  post_task               |  complete      8m39s
+
+Upgradation progress to 192.168.163.117 [19/19; 35m16s/35m16s] ==&gt; 100.00%
+upgrade successfully to ip=192.168.163.117
+tput: unknown terminal "unknown"
+tput: unknown terminal "unknown"
+all ips have completed upgrade
+Upload sftp packages done for 192.168.163.117
+
+Log in to GaussDB Management Platform (TPOPS) and choose "Task Center" in the navigation pane to check the statuses of the installation package upload task and the host agent upgrade task.
+
+Welcome to TPOPS:
+
+       https://{EIP}:8002/gaussdb/#/login
+       EIP: Elastic IP address of any TPOPS node
+
+</code></pre>
+<p>升级实例agent<br/>
+<img alt="image-oJmH.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-oJmH.png" srcset="../../upload/image-oJmH.png?width=1600 1600w, ../../upload/image-oJmH.png?width=800 800w, ../../upload/image-oJmH.png?width=1200 1200w, ../../upload/image-oJmH.png?width=400 400w"/></p>
+<p><img alt="image-BTWC.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-BTWC.png" srcset="../../upload/image-BTWC.png?width=1600 1600w, ../../upload/image-BTWC.png?width=800 800w, ../../upload/image-BTWC.png?width=1200 1200w, ../../upload/image-BTWC.png?width=400 400w"/></p>
+<p>现有实例我就不升级了，这套506环境还留着有用，后面打算额外再装个507，这篇就到这里吧。</p>
+
+</div>
+</article>
+    </div>
+    
+    <div style="margin-top: 2em;">
+        
+        <a class="tag" href="../../tags/gaussdb/">gaussdb</a>
+        
+    </div>
+    
+</article>
+<div style="margin-top: 3em; display: flex; justify-content: space-between;">
+    
+    <span></span>
+    
+    
+    <a href="../oracle-oracle24shell-cve-2026-127507-full-exploit-chain-19-13/">【ORACLE】对Oracle24Shell(CVE-2026-127507)在19.13上完整利用链的研究 &rarr;</a>
+    
+</div>
+
+        </div>
+    </main>
+    <footer>
+        <div class="container">
+            <p>&copy; 2021-2026 DA-技术分享-静态站 &middot; Powered by <a href="https://halo.run" target="_blank">Halo</a> &middot; Static Mirror</p>
+            <p>湘ICP备2021015376号</p>
+        </div>
+    </footer>
+</body>
+</html>
