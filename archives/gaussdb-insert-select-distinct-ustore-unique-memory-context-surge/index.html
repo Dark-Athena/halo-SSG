@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>【GaussDB】INSERT SELECT DISTINCT 写入 USTORE 表导致 Unique 内存上下文暴涨的排查记录 - DA-技术分享-静态站</title>
+    <meta name="description" content="【GaussDB】INSERT SELECT DISTINCT 写入 USTORE 表导致 Unique 内存上下文暴涨的排查记录 背景 环境信息：GaussDB 507.0.0 集中式版本 客户反馈有个跑批存储过程执行没成功，但没有任何报错信息，我看了下，存储过程里面就是一条很普通的 insert">
+    <link rel="alternate" type="application/rss+xml" title="DA-技术分享-静态站 RSS" href="../../rss.xml">
+    <style>
+        :root {
+            --bg: #fff;
+            --text: #1a1a2e;
+            --text-secondary: #666;
+            --accent: #0066cc;
+            --accent-hover: #0052a3;
+            --border: #e5e7eb;
+            --code-bg: #f6f8fa;
+            --header-bg: #f8f9fa;
+            --max-width: 900px;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #1a1a2e;
+                --text: #e0e0e0;
+                --text-secondary: #aaa;
+                --accent: #4da6ff;
+                --accent-hover: #80bfff;
+                --border: #333;
+                --code-bg: #2a2a3e;
+                --header-bg: #16213e;
+            }
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.7;
+            min-height: 100vh;
+        }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { color: var(--accent-hover); text-decoration: underline; }
+        .container { max-width: var(--max-width); margin: 0 auto; padding: 0 20px; }
+        header {
+            background: var(--header-bg);
+            border-bottom: 1px solid var(--border);
+            padding: 16px 0;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        header .container { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+        .site-title { font-size: 1.3em; font-weight: 700; color: var(--text); }
+        .site-title:hover { text-decoration: none; color: var(--text); }
+        nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        nav a {
+            color: var(--text-secondary);
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 0.9em;
+            transition: background 0.2s;
+        }
+        nav a:hover { background: var(--border); color: var(--text); text-decoration: none; }
+        main { padding: 30px 0; min-height: 60vh; }
+        footer {
+            border-top: 1px solid var(--border);
+            padding: 20px 0;
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 0.85em;
+        }
+        footer a { color: var(--text-secondary); }
+        h1 { font-size: 1.8em; margin-bottom: 0.5em; line-height: 1.3; }
+        h2 { font-size: 1.4em; margin: 1.5em 0 0.5em; padding-bottom: 0.3em; border-bottom: 1px solid var(--border); }
+        h3 { font-size: 1.2em; margin: 1.2em 0 0.4em; }
+        pre {
+            background: var(--code-bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 16px;
+            overflow-x: auto;
+            font-size: 0.9em;
+            line-height: 1.5;
+        }
+        code {
+            font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+            font-size: 0.9em;
+        }
+        :not(pre) > code {
+            background: var(--code-bg);
+            padding: 2px 6px;
+            border-radius: 3px;
+        }
+        img { max-width: 100%; height: auto; border-radius: 4px; }
+        table { border-collapse: collapse; width: 100%; margin: 1em 0; }
+        th, td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; }
+        th { background: var(--header-bg); font-weight: 600; }
+        blockquote {
+            border-left: 4px solid var(--accent);
+            padding: 8px 16px;
+            margin: 1em 0;
+            color: var(--text-secondary);
+            background: var(--header-bg);
+        }
+        .tag { display: inline-block; background: var(--code-bg); border: 1px solid var(--border); padding: 2px 10px; border-radius: 12px; font-size: 0.85em; margin: 2px; }
+        .tag:hover { background: var(--border); text-decoration: none; }
+        .meta { color: var(--text-secondary); font-size: 0.9em; margin-bottom: 1em; }
+        .meta span { margin-right: 16px; }
+        .post-list { list-style: none; }
+        .post-list li { padding: 12px 0; border-bottom: 1px solid var(--border); }
+        .post-list .date { color: var(--text-secondary); font-size: 0.85em; min-width: 100px; display: inline-block; }
+        .post-list .title { font-size: 1.05em; }
+        .excerpt { color: var(--text-secondary); font-size: 0.9em; margin-top: 4px; }
+        .category-header { margin: 2em 0 0.5em; font-weight: 600; }
+        .page-header { margin-bottom: 1.5em; }
+        .page-header p { color: var(--text-secondary); margin-top: 0.3em; }
+        .back-link { display: inline-block; margin-bottom: 1em; font-size: 0.9em; }
+        @media (max-width: 768px) {
+            header .container { flex-direction: column; align-items: flex-start; }
+            nav { gap: 4px; }
+            nav a { padding: 3px 6px; font-size: 0.82em; }
+            h1 { font-size: 1.5em; }
+            .post-list .date { display: block; margin-bottom: 2px; }
+        }
+    </style>
+    
+</head>
+<body>
+    <header>
+        <div class="container">
+            <a class="site-title" href="../../">DA-技术分享-静态站</a>
+            <nav>
+                <a href="../../">首页</a>
+                <a href="../">文章归档</a>
+                <a href="../../tags/">标签</a>
+                <a href="../../moments/">记事本</a>
+                <a href="../../online-tools/">在线工具</a>
+                <a href="../../CV/">关于我</a>
+            </nav>
+        </div>
+    </header>
+    <main>
+        <div class="container">
+            
+<a class="back-link" href="../">&larr; 返回文章列表</a>
+<article>
+    <h1>【GaussDB】INSERT SELECT DISTINCT 写入 USTORE 表导致 Unique 内存上下文暴涨的排查记录</h1>
+    <div class="meta">
+        
+        <span>2026-12-22</span>
+        
+        <span>1 阅读</span>
+        
+    </div>
+    <div class="post-body">
+        <article class="joe_detail__article animated fadeIn center-img line-numbers">
+<div id="post-inner">
+
+<h1 id="gaussdbinsert-select-distinct-写入-ustore-表导致-unique-内存上下文暴涨的排查记录">【GaussDB】INSERT SELECT DISTINCT 写入 USTORE 表导致 Unique 内存上下文暴涨的排查记录</h1>
+<h2 id="背景">背景</h2>
+<blockquote>
+<p>环境信息：GaussDB 507.0.0 集中式版本</p>
+</blockquote>
+<p>客户反馈有个跑批存储过程执行没成功，但没有任何报错信息，我看了下，存储过程里面就是一条很普通的 <code>insert into 目标表 select distinct ... from 源表</code>，源表一共 209 列、大概 4,569 万行，平均每行 1 KB 左右，<code>select distinct</code> 把整表字段全选了，不是只挑了几列。源表上有个两列复合主键，这两列当然也在 <code>select distinct</code> 的列表里面。源表和目标表都是 USTORE，库是 B 兼容模式，字符序是 <code>utf8mb4_general_ci</code>。（ <strong>最终排查已确认与兼容模式无关，与字符序无关，只与ustore表的<code>insert select distinct</code>有关</strong> ）</p>
+<p>翻<code>gs_log</code>，问题时间点有大量的<code>memory temporarily unavailable</code>；<br/>
+翻 <code>mem_log</code> ，对应时间点的确有日志， <code>Unique</code> 这一行的 <code>totalSize</code> 已经到 4,353,754,496 字节，<code>freeSize</code> 只有 989,744，<code>count</code> 是 2，旁边的 <code>TupleSort</code> 才 25 MB 多一点，<code>ModifyTable</code> 半 MB 不到。</p>
+<p>关键的那段日志脱敏后大概是这样，表名、字段名、过程名、会话和线程相关的标识都换成了占位符，数字没动：</p>
+<pre><code class="language-json">"Query Info": {
+  "Query Context": {
+    "query": "call &lt;batch_proc&gt;(); current level: &lt;batch_proc&gt;(), lineno: 15, execute stmt: insert into &lt;target_table&gt; select distinct &lt;all_columns&gt; from &lt;source_table&gt;",
+    "unique query id": "&lt;query_id&gt;",
+    "debug query id": "&lt;debug_query_id&gt;",
+    "session id": "&lt;session_id&gt;",
+    "thread id": "&lt;tid&gt;",
+    "application name": "gsql",
+    "Memory Context Detail": [
+      {
+        "Context Type": "Session Memory Context",
+        "Memory Context": {
+          "context": "Unique",
+          "freeSize": 989744,
+          "totalSize": 4353754496,
+          "unit": "Byte",
+          "count": 2
+        }
+      },
+      {
+        "Memory Context": {
+          "context": "TupleSort",
+          "freeSize": 8888384,
+          "totalSize": 25568824,
+          "unit": "Byte",
+          "count": 1
+        }
+      },
+      {
+        "Memory Context": {
+          "context": "ModifyTable_&lt;tid&gt;",
+          "freeSize": 52880,
+          "totalSize": 545840,
+          "unit": "Byte",
+          "count": 1
+        }
+      }
+    ]
+  }
+}
+</code></pre>
+<p>从这段能看到调用栈里是在一个存储过程第 15 行执行 <code>insert into ... select distinct ... from ...</code>，真正显眼的只有 <code>Unique</code> 这一项，<code>TupleSort</code> 和 <code>ModifyTable</code> 跟它完全不是一个量级。</p>
+<p>第一眼看到这个觉得非常奇怪，去个重而已，怎么占用上动态内存了，而且还这么大，一个 Unique 上下文就吃了 4 个多 G。下面把表名和字段名都脱敏，数字没改，记录一下完整的排查过程。</p>
+<h2 id="unique-和-unique_">Unique 和 Unique_</h2>
+<p>先确认 <code>Unique</code> 到底是什么上下文。</p>
+<p>在 507 里，行引擎的 <code>UniqueOperator::init</code> 会建一个 8 KB 的专用控制器，上下文名字就叫 <code>Unique</code>，挂在算子节点对象上。然后执行器给 Unique 节点建节点上下文时，名字按 <code>Unique_&lt;threadid&gt;</code> 这种格式拼出来。</p>
+<p>问题出在 <code>mem_log</code> 生成时的归并。507 里内存诊断报告会把会话的控制器信息按名字聚合，<code>mmtrc_collate_memory_controller_info</code> 调用 <code>memory_context_has_same_prefix</code>，把上下文名字末尾的 <code>_&lt;数字&gt;</code> 去掉再比较。所以 <code>Unique</code> 和 <code>Unique_&lt;threadid&gt;</code> 在 <code>mem_log</code> 里被合到了一行，<code>count</code> 就成了 2。直接查 <code>pv_session_memory_detail()</code> 不做这个归并，两个上下文是分开列的，也没有 <code>count</code> 列。现场那 4.35 GB 其实全在 <code>Unique_&lt;threadid&gt;</code> 这个节点上下文里，专用那个 <code>Unique</code> 控制器自始至终只有 8192 字节，我单独测了多次都是这个值。</p>
+<p>也就是说，这玩意不是算子额外开的什么大缓存，就是 Unique 节点复制结果元组时用的内存上下文。</p>
+<h2 id="为什么主键都在-distinct-里计划里还有-unique">为什么主键都在 DISTINCT 里，计划里还有 Unique</h2>
+<p>这里还有个容易绕进去的点：源表复合主键的两列明明都在 <code>select distinct</code> 里，单表查询理论上可以把 DISTINCT 消掉，为什么现场计划里还有 Unique？</p>
+<p>因为 507 里这个“按唯一键消 DISTINCT”不是写死在优化器里的，而是放在 DSL 规则引擎里的一条内置规则，名字叫 <code>unique_key_distinct_elimination_base</code>。把 <code>enable_dsl_ruleengine</code> 打开，再开 <code>OPT_DSL_REWRITE</code> 日志，能看到规则引擎直接给出重写后的 SQL：</p>
+<pre><code class="language-sql">set client_min_messages = notice;
+set logging_module = 'on(OPT_DSL_REWRITE)';
+set enable_dsl_ruleengine = on;
+explain select distinct k1, k2 from t_demo;
+</code></pre>
+<pre><code class="language-text">NOTICE:  Query with blockname(sel$1) is rewritten by Gs_Rewriter: SELECT k1, k2 FROM public.t_demo; with rule_name unique_key_distinct_elimination_base
+</code></pre>
+<p>我在 507 测试环境（build 19fa72ae）上拿一张 37 列（<code>k1</code>、<code>k2</code> 两个 varchar 主键加 <code>c01</code> 到 <code>c35</code> 共 35 个 varchar 字段）、5000 行的表试了 B 兼容库、USTORE、复合主键、<code>utf8mb4_general_ci</code> 这一套，表名换成 <code>t_demo</code>，再把 <code>enable_hashagg</code> 关掉强制走 <code>Unique + Sort</code>。<code>enable_dsl_ruleengine=off</code> 时，两种写法都还保留 <code>Unique</code>：</p>
+<pre><code class="language-sql">set enable_hashagg = off;
+set enable_dsl_ruleengine = off;
+set client_min_messages = notice;
+set logging_module = 'on(OPT_DSL_REWRITE)';
+
+explain select distinct k1, k2 from t_demo;
+</code></pre>
+<pre><code class="language-text"> id |                     operation                      | E-rows | E-width |    E-costs     
+----+----------------------------------------------------+--------+---------+----------------
+  1 | -&gt;  Unique                                         |   5000 |      12 | 0.000..144.732
+  2 |    -&gt;  Index Only Scan using t_demo_pkey on t_demo |   5000 |      12 | 0.000..119.732
+(2 rows)
+</code></pre>
+<pre><code class="language-sql">explain select distinct * from t_demo;
+</code></pre>
+<pre><code class="language-text"> id |          operation           | E-rows | E-width |     E-costs      
+----+------------------------------+--------+---------+------------------
+  1 | -&gt;  Unique                   |   5000 |     222 | 523.193..998.193
+  2 |    -&gt;  Sort                  |   5000 |     222 | 523.193..535.693
+  3 |       -&gt;  Seq Scan on t_demo |   5000 |     222 | 0.000..216.000
+(3 rows)
+</code></pre>
+<p>把 <code>enable_dsl_ruleengine</code> 改成 <code>on</code>，两条 SQL 都被 <code>unique_key_distinct_elimination_base</code> 重写掉 <code>DISTINCT</code>，<code>Unique</code> 节点直接消失：</p>
+<pre><code class="language-sql">set enable_dsl_ruleengine = on;
+
+explain select distinct k1, k2 from t_demo;
+</code></pre>
+<pre><code class="language-text">NOTICE:  Query with blockname(sel$1) is rewritten by Gs_Rewriter: SELECT k1, k2 FROM public.t_demo; with rule_name unique_key_distinct_elimination_base
+ id |                    operation                    | E-rows | E-width |    E-costs     
+----+-------------------------------------------------+--------+---------+----------------
+  1 | -&gt;  Index Only Scan using t_demo_pkey on t_demo |   5000 |      12 | 0.000..119.732
+(1 row)
+</code></pre>
+<pre><code class="language-sql">explain select distinct * from t_demo;
+</code></pre>
+<pre><code class="language-text">NOTICE:  Query with blockname(sel$1) is rewritten by Gs_Rewriter: SELECT k1, k2, c01, c02, c03, c04, c05, c06, c07, c08, c09, c10, c11, c12, c13, c14, c15, c16, c17, c18, c19, c20, c21, c22, c23, c24, c25, c26, c27, c28, c29, c30, c31, c32, c33, c34, c35 FROM public.t_demo; with rule_name unique_key_distinct_elimination_base
+ id |       operation        | E-rows | E-width |    E-costs     
+----+------------------------+--------+---------+----------------
+  1 | -&gt;  Seq Scan on t_demo |   5000 |     222 | 0.000..216.000
+(1 row)
+</code></pre>
+<p>同一时间 <code>gs_dsl_rewriterule</code> 里这条规则的状态是 <code>enabled=t</code>，<code>externalrule=f</code>，<code>costbased=f</code>，<code>priority=600</code>，<code>dbcompatibility=31</code>，<code>rulehash=8446511611748217372</code>，<code>ruletext</code> 对内置规则是隐藏的，长度为 0。</p>
+<p>另外 <code>cost_model_version</code> 也会卡这道门，0 或者 <code>&gt;=7</code> 时规则才工作，1 到 6 之间不生效；<code>dsl_rulelist</code> 默认是空的。客户现场这几个参数分别是 <code>enable_dsl_ruleengine=off</code>、<code>dsl_rulelist</code> 为空、<code>cost_model_version=0</code>、<code>upgrade_mode=0</code>，所以一开始 Unique 保留下来，和 <code>enable_dsl_ruleengine=off</code> 对得上。版本兼容性说明里也提到，从 26.861.0.1 开始新安装场景的 <code>enable_dsl_ruleengine</code> 默认改成关闭，现场默认值是这个。</p>
+<blockquote>
+<p>GaussDB V2.0-26.861.0.1 版本兼容性说明(for 轻量化部署形态) 01.xlsx : 原参数升级场景默认关闭，仅新安装场景默认开启，本次变更新安装场景修改为默认关闭</p>
+</blockquote>
+<p>比较折腾的是，现场把会话级 <code>enable_dsl_ruleengine</code> 改成 <code>on</code> 后，<code>explain</code> 里还是没有 NOTICE，<code>Unique</code> 也还在。后来查系统表发现现场应用库的 <code>gs_dsl_rewriterule</code> 里是 0 条规则，默认库 <code>postgres</code> 里是 24 条；不过新库规则表为空本身不是问题，测试环境里新建 B 兼容库规则表也是 0 行，只要节点规则缓存里有内置规则，照样能改写。</p>
+<p>真正缺的是缓存。DSL 规则引擎是把系统表里的规则加载到节点级全局缓存池里用的，系统表有记录不等于缓存已经加载好。只要在默认库 <code>postgres</code> 里执行一次：</p>
+<pre><code class="language-sql">\c postgres
+select dsl_reload_rule();
+</code></pre>
+<p>返回 <code>success</code> 之后，再回应用库执行同一条 <code>explain</code>，规则就出现了，<code>Unique</code> 也没了；甚至规则表是 0 行的 B 兼容库也能命中，因为这个缓存是节点级的，不跟当前库走。顺带一提，<code>dsl_reload_rule()</code> 只能在默认库执行，在其它库执行会报错：</p>
+<pre><code class="language-text">ERROR:  This function is only supported in default database.
+</code></pre>
+<p>而且文档要求它不能在事务块里执行。</p>
+<p>至于客户现场当时为什么规则缓存没加载上，这个没完全坐实。现场那个时间点有大量其他会话在报 <code>memory is temporarily unavailable</code>，内存压力确实很重，有可能是打补丁或者启动窗口里自动加载规则缓存时受了影响，但我在测试环境把 <code>enable_dsl_ruleengine</code> 改成默认 <code>off</code> 重启、把 HP0003 热补丁激活、再新建规则表为 0 的 B 兼容库，都没复现出“启动 off 后必须手动 reload”的现象，会话里打开开关就直接命中规则了。所以只能确认两件事：现场通过 <code>dsl_reload_rule()</code> 后规则恢复了；之前缓存确实是空的。<code>HP0003</code> 补丁说明里 DSL 相关的修复只有 <code>same_table_semi_join_elimination</code> 和 <code>inner_join_to_cross_join</code> 两条，跟消 DISTINCT 这条规则没关系。</p>
+<h2 id="复现泄漏">复现泄漏</h2>
+<p>先构造一张 209 列的表作为源表，两个 integer 主键加 207 个 integer 字段，带复合主键，行宽按堆元组算大约 932 字节，尽量贴近现场 209 列、每行 1 KB 左右的样子；再分别建 USTORE 和 ASTORE 两张空目标表做 A/B。关键是要把 <code>enable_dsl_ruleengine</code> 关掉，不然 DISTINCT 会被规则消掉，根计划里根本没有 Unique；再把 <code>enable_hashagg</code> 关掉，强制走 <code>Unique -&gt; Sort</code> 而不是 HashAggregate。</p>
+<p>然后用 <code>dbe_perf.track_memory_context()</code> 跟踪 <code>Unique_&lt;tid&gt;</code> 上下文，配一个语句级 AFTER INSERT 触发器，在语句执行过程中去查 <code>pv_session_memory_detail()</code> 和 <code>track_memory_context_detail()</code>。这样不依赖行触发器，也能在语句返回之前抓到实时数据。</p>
+<p>实测输出如下，<code>nm</code> 里的线程号每次连接都会变：</p>
+<pre><code class="language-text">   note    |           nm           | total_size | free_size | used_size |  h883   | tracked_sum
+-----------+------------------------+------------+-----------+-----------+---------+-------------
+ astore_5k | Unique_&lt;tid&gt;           |      66944 |      1248 |     65696 |     932 |       63853
+ cursor_5k | Unique_&lt;tid&gt;           |      66944 |      2240 |     64704 |       0 |           0
+ ustore_1k | Unique_&lt;tid&gt;           |    2155904 |   1034880 |   1121024 |  931068 |      994908
+ ustore_5k | Unique_&lt;tid&gt;           |    8447360 |   3102240 |   5345120 | 4659068 |     4722908
+(4 rows)
+</code></pre>
+<p>可以看到几个点：普通游标 <code>select distinct *</code> 不涨；目标表是 ASTORE 也不涨；只有写 USTORE 目标表的时候，<code>Unique_&lt;tid&gt;</code> 里的堆元组分配会按行数线性累积。5000 行时 <code>heaptuple.cpp:883</code> 那一行的存活分配是 4,659,068 字节，跟 1000 行的 931,068 字节一比，每多一行正好涨 932 字节，就是一条 209 列整行的堆元组；整个上下文的 <code>used_size</code> 从 1,121,024 涨到 5,345,120，折下来每行涨 1,056 字节，多出来的部分是内存分配器的块开销。两者都是线性的。</p>
+<p>行触发器不是必要条件，纯 INSERT 路径就够触发。</p>
+<p>完整脚本放在文章后面，读者可以直接拿 GaussDB 507 环境跑，末尾会自动清理测试对象。</p>
+<h2 id="从反汇编看泄漏链">从反汇编看泄漏链</h2>
+<p>手上没有 507 源码，只能拿部署的二进制和匹配 build-id 的符号表看。反汇编还原出来的执行路径大概是这样：</p>
+<ol>
+<li>Unique 节点的结果槽位初始是 heap 类型的槽位（type=0），槽位控制器是 <code>Unique_&lt;tid&gt;</code>。</li>
+<li>执行 INSERT 时，<code>exec_insert_t</code> 调用 <code>tupleam_slot_get_tuple_from_slot(rel, slot)</code>。目标表是 USTORE 的话，会走到 <code>uheapam_slot_get_tuple_from_slot</code>。这个函数发现槽位类型不是 uheap，就按 uheap 格式物化一个元组，然后<strong>原地把槽位类型改成 uheap</strong>（<code>slot+0xc8 = 1</code>）。</li>
+<li>从下一行开始，Unique 的 <code>exec_copy_tuple_slot</code> 先在 <code>Unique_&lt;tid&gt;</code> 上下文里调 <code>heap_form_tuple</code> 生成一份堆元组副本，也就是 <code>heaptuple.cpp:883</code> 那个约 932 字节的分配。然后调用 <code>tupleam_slot_store_tuple</code> 往槽位里存。</li>
+<li><code>tupleam_slot_store_tuple</code> 看到目标槽位类型是 uheap、传进来的元组是 heap 类型，于是调用 <code>heap_to_uheap</code> 转成 uheap 元组。<code>heap_to_uheap</code> 会新分配一个 uheap 元组，但是<strong>不会释放输入的 heap 元组</strong>。</li>
+<li>槽位替换走的 <code>uheap_slot_store_heap_tuple</code> 只释放槽位里原来的旧 uheap 元组，也不碰那个被 <code>heap_to_uheap</code> 丢掉的 heap 元组。</li>
+</ol>
+<p>于是每输出一行，就在 <code>Unique_&lt;tid&gt;</code> 里遗留一个 heap 元组。ASTORE 目标表走的是 <code>heapam_slot_get_tuple_from_slot</code>，不会改写槽位类型，槽位一直是 heap 类型，<code>heap_slot_store_heap_tuple</code> 每次替换都会把旧堆元组释放掉，所以不涨。普通 <code>select distinct</code> 没有 ModifyTable 去调用那个入口，槽位不会被改成 uheap，所以也不涨。</p>
+<p>另外 <code>storage_uheap_tuple.cpp:240</code> 那里也有分配，但全程只有一份活着的分配，说明 uheap 元组本身替换是正常的，漏的是被 <code>heap_to_uheap</code> 丢掉的堆元组副本。</p>
+<h2 id="opengauss-这边的情况">openGauss 这边的情况</h2>
+<p>507 没有源码，反汇编只能看调用关系；openGauss 有源码，我拿了两个点对比：7.0.0-RC3（build 3700f950，7 月 27 日构建）和 master 最新源码 8.0.0-RC1（build 395ac6c6，2026-12-22 重新编译）。</p>
+<p>7.0.0-RC3 上按 507 同样的 209 列、复合主键、<code>select distinct *</code>、<code>enable_hashagg=off</code> 跑，<code>Unique</code> 照样出现，结果也照样漏：</p>
+<table><thead><tr><th>场景</th><th align="right">total_size</th><th align="right">used_size</th><th align="right">tracked_sum</th></tr></thead><tbody><tr><td>ustore_1k</td><td align="right">2,161,128</td><td align="right">1,141,752</td><td align="right">1,007,916</td></tr><tr><td>ustore_5k</td><td align="right">8,452,584</td><td align="right">5,397,864</td><td align="right">4,735,916</td></tr><tr><td>astore_5k</td><td align="right">80,360</td><td align="right">78,424</td><td align="right">76,861</td></tr><tr><td>cursor_5k</td><td align="right">80,360</td><td align="right">77,464</td><td align="right">0</td></tr></tbody></table>
+<p>1k 到 5k 的跟踪分配增量是 <code>(4,735,916 - 1,007,916) / 4000 = 932</code> 字节/行，跟 507 测出来的 209 列堆元组大小一样；<code>used_size</code> 增量约 1,064 字节/行。ASTORE 和普通游标都不涨，趋势一致。</p>
+<p>但同步到 395ac6c 重新编完之后，同一条 <code>select distinct *</code> 的计划变了：</p>
+<pre><code class="language-text">set enable_hashagg=off;
+explain insert into t_repro_ustore select distinct * from t_repro_src;
+                         QUERY PLAN
+------------------------------------------------------------
+Insert on t_repro_ustore  (cost=0.00..660.88 rows=5244 width=836)
+  -&gt;  Seq Scan on t_repro_src  (cost=0.00..608.44 rows=5244 width=836)
+</code></pre>
+<p><code>Unique</code> 节点直接没了。这个版本在优化器里加了基于主键和唯一索引的冗余 DISTINCT 消除，<code>check_distinct_redundant_by_unique()</code>（<code>planner.cpp:3174</code>，调用在 <code>planner.cpp:5093</code>）判断去重键包含完整非空唯一索引列时，直接把 <code>distinctClause</code> 清空。相关提交是 22cafe90a（2026-08-28，merge 52ce3dbf6）和 c334b67db（2026-11-17，merge ccf70715f），7.0.0-RC3 的 <code>planner.cpp</code> 里还没有这个函数。也就是说最新 openGauss 对“主键列都在 DISTINCT 里”的原始 SQL 不再生成 Unique，原始场景不会再踩这个泄漏；不过这不算把泄漏本身修掉。</p>
+<p>我另外建了一张没有主键和唯一索引的 209 列 USTORE 源表，强制让 <code>distinct *</code> 走 <code>Unique -&gt; Sort</code>，最新版本照样漏：</p>
+<table><thead><tr><th>场景</th><th align="right">total_size</th><th align="right">used_size</th><th align="right">tracked_sum</th></tr></thead><tbody><tr><td>unique_1k</td><td align="right">2,123,528</td><td align="right">1,104,152</td><td align="right">970,304</td></tr><tr><td>unique_5k</td><td align="right">8,414,984</td><td align="right">5,360,264</td><td align="right">4,698,304</td></tr><tr><td>astore_5k</td><td align="right">42,760</td><td align="right">40,824</td><td align="right">39,249</td></tr></tbody></table>
+<p>1k 到 5k 的跟踪值多出 <code>(4,698,304 - 970,304) / 4000 = 932</code> 字节/行，<code>used_size</code> 多出约 1,064 字节/行；ASTORE 目标还是不动。说明只要 Unique 还在，底下的泄漏仍然存在。</p>
+<p>最新源码的调用链跟 507 反汇编对得上，代码也一直没改：</p>
+<ul>
+<li><code>nodeUnique.cpp:106</code>：Unique 每行调用 <code>ExecCopySlot(result_tuple_slot, slot)</code>。</li>
+<li><code>execTuples.cpp:396-397</code> 的 <code>ExecStoreTuple</code>：目标槽是 USTORE、传入的是 heap 元组时，调用 <code>HeapToUHeap</code> 转换。</li>
+<li><code>knl_utuple.cpp:866-878</code> 的 <code>HeapToUHeap</code>：新分配一个 <code>UHeapFormTuple</code>，没有释放输入的 <code>heaptuple</code>。这段代码从 2021-09-23 就是这么写的，一直没动。</li>
+<li><code>tableam.cpp:662-671</code> 的 <code>uheapam_tslot_get_tuple_from_slot</code>：还是会原地把非 USTORE 槽位改成 <code>TableAmUstore</code>。</li>
+</ul>
+<p>所以这个问题在 openGauss 上是历史遗留，不是 GaussDB 独有；老版本能直接复现，openGauss最新版只是靠优化器提前消掉冗余 DISTINCT 绕开了原始场景，Unique 真出现时 <code>HeapToUHeap</code> 的泄漏还在。</p>
+<h2 id="435-gb-对得上吗">4.35 GB 对得上吗</h2>
+<p>现场源表统计信息里 <code>reltuples</code> 约 4,569 万，<code>relpages</code> 约 571 万页，平均一页正好 8 行，行宽 1 KB 左右。<code>reltuples</code> 是估计值，不过表本身 40 多 G 的物理体积摆在那，几千万行的量级没问题。</p>
+<p>因为 <code>select distinct</code> 里包含了复合主键两列，而且整表字段全选了，单表查询下 DISTINCT 其实去不了重，输出行数就是源表行数。这条记录是从 <code>mem_log</code> 里事后翻出来的，不是语句正常跑完后的终值统计，具体采样时点还是以现场日志为准。</p>
+<p>按 209 列复现里每行约 1,056 字节的上下文净增长速度算，拿这条 4.35 GB 的记录值反推：</p>
+<p><code>4,352,764,752 / 1,056 ≈ 412 万行</code></p>
+<p>对比 4,569 万行只有 9% 左右。如果照这个速度跑到结束，<code>Unique</code> 上下文会涨到：</p>
+<p><code>45,687,584 × 1,056 ≈ 48.2 GB</code></p>
+<p>另外如果拿 <code>heaptuple.cpp:883</code> 里 932 字节/行的跟踪值直接去除 4.35 GB，会得到 467 万行左右，但那是单条堆元组的净分配，<code>used_size</code> 里还有空闲块和分配器块开销，两个口径不一样，这样估出来的进度会偏大，不能直接拿来算。</p>
+<h2 id="内存不够了会怎么样">内存不够了会怎么样</h2>
+<p><code>Unique_&lt;tid&gt;</code> 这个上下文是后端进程私有的动态内存，走 <code>palloc</code>/mmgr，不是共享内存，也不受 <code>work_mem</code> 控制，更不会像排序那样落盘，所以行数一多就只能硬吃内存。</p>
+<p>内存不足的时候 SQL 不会继续执行，会报错终止当前语句。<code>heap_form_tuple</code> 这条路径用的是普通 <code>palloc</code>，申请不到会直接抛 <code>ERROR</code>，常见文案就是 <code>memory is temporarily unavailable</code> 或者 <code>out of memory</code>，具体看版本和触发层级。然后事务进入失败/回滚状态，本次 INSERT 不会提交部分结果，语句级上下文随 executor 清理一起释放。</p>
+<p>更上层还有两种情况：会话级可以设置 <code>session_max_dynamic_memory</code>，语句级可以设置 <code>query_max_mem</code>，动态内存超过限制会报错中断；如果实例的动态内存撞到 <code>max_dynamic_memory</code>（<code>gs_total_memory_detail</code> 视图里的字段，不是 GUC 参数），内存保护机制可能会取消甚至终止高内存会话，严重时连接断开；再往下操作系统内存不够就是 OOM killer 杀进程了。现场当时已经有不少会话在报 <code>memory is temporarily unavailable</code>，说明节点内存本就绷得很紧，这条 SQL 的泄漏只会让情况更糟。</p>
+<p>所以按这个量级算，这条 SQL 如果不拆分跑到 4,569 万行，很可能在跑完之前就撞内存上限报错，而不是安安稳稳涨到 48 GB 结束。</p>
+<h2 id="内存什么时候释放能不能复用或落盘">内存什么时候释放，能不能复用或落盘</h2>
+<p>先说释放时间点。<code>Unique_&lt;tid&gt;</code> 不是每行清一次的工作区，而是整个计划节点的工作内存上下文：<code>ExecInitNode()</code> 初始化每个节点时按 <code>节点名_&lt;pid&gt;</code> 建节点上下文，挂在查询上下文 <code>es_query_cxt</code> 下面（<code>execProcnode.cpp:570-589</code>）；Unique 节点初始化结果槽位时把槽位的 <code>tts_mcxt</code> 指到这个节点上下文，后面 <code>ExecCopySlot()</code> 切换过去的也是它（<code>execTuples.cpp:713-714</code>）。<code>ExecEndUnique()</code> 里删掉的只是它自己那个 8 KB、名字叫 <code>Unique</code> 的 <code>tempContext</code>（<code>nodeUnique.cpp:137</code>、<code>nodeUnique.cpp:180</code>），泄漏的堆元组在这个子上下文的外面，删它没用。</p>
+<p>真正释放要等到整个执行器收尾：<code>standard_ExecutorEnd()</code> 调 <code>ExecEndPlan()</code>，最后 <code>FreeExecutorState()</code> 执行 <code>MemoryContextDelete(es_query_cxt)</code>（<code>execMain.cpp:858</code>、<code>execUtils.cpp:355</code>），父上下文一删，下面的 <code>Unique_&lt;tid&gt;</code> 连同里面那些没人引用的堆元组一起回收。所以正常跑完是在语句结束、Portal 清理的时候一次性释放；语句报错、超时或者取消，则跟着事务和 Portal 清理一起释放；会话断开就是进程退出自然回收。它跟 COMMIT/ROLLBACK 没有直接关系，单条 INSERT 执行完，就算事务还没提交，执行器上下文也已经跟着语句结束了。只有外面有游标或 Portal 把执行状态一直挂着的场景，才会拖到 Portal 关闭。上下文账面上释放以后，进程 RSS 不一定马上还给操作系统，分配器可能先留在进程堆里给后面的语句复用。</p>
+<p>复用要分同一条语句内和跨语句看。同一条语句里，泄漏的那份 heap 元组被 <code>HeapToUHeap()</code> 转换完就丢了指针，没人 <code>pfree</code>，也进不了空闲链，每行固定占住 932 字节，越堆越多。上下文里显示的 <code>free_size</code> 是上一行旧 uheap 元组释放后留下的空档和分配器块里的余量，后面的临时分配可以复用这部分空间，但回收不了已经漏掉的堆元组，所以 <code>used_size</code> 还是每行净涨 1,056 字节左右。跨语句就不一样了，语句一结束整个节点上下文被删掉，下一句重新建，进程堆里的内存可以再用，不会一条一条累积到后面的语句里。这也是为什么拆批执行能把峰值压到“单批行数 × 1,056 字节 + 排序等算子内存”这个量级。</p>
+<p>落盘方面，Unique 节点自己没有任何落盘动作。它就是假设输入已经有序，逐行和上一行比一下去重，没有 <code>Tuplesort</code>、没有 <code>BufFile</code>、也不写临时表空间，泄漏走的就是普通 <code>palloc</code>，不受 <code>work_mem</code> 控制。计划里 Unique 下面的 Sort 节点另说，Sort 超过 <code>work_mem</code> 是可以落临时文件的，但那是排序输入，排完还是得一行行喂给 Unique，Unique 该漏多少行还是漏多少行。现场 <code>mem_log</code> 里 <code>TupleSort</code> 只有 25 MB 左右，<code>Unique</code> 到了 4.35 GB，也正好对上这个分工：排序的内存是有边界的，Unique 节点上下文没有。</p>
+<h2 id="怎么绕">怎么绕</h2>
+<p>现场这个 SQL 既然把复合主键两列都放进 <code>select distinct</code> 了，如果就是单表查询，没有 join 之类的放大行数的东西，DISTINCT 在语义上是冗余的，可以直接去掉。计划里没了 Unique 算子，这条泄漏路径也就绕开了。改之前先 <code>explain</code> 确认一下计划里 Unique 确实没了，别的地方有没有别的坑。</p>
+<p>至于打开 <code>enable_dsl_ruleengine</code> 让规则引擎去消 DISTINCT，我建议只当成排查验证或者临时绕过，别再当主要推荐方案。新安装默认已经改成关掉，说明这个能力在默认策略上本来就是收着的；再加上现场还碰到开关打开但规则缓存为空、必须手动 <code>dsl_reload_rule()</code> 的情况，指望一个会话级 <code>set on</code> 就稳定解决问题，风险太大。真要用它，先把规则缓存状态和 <code>OPT_DSL_REWRITE</code> 日志确认清楚，并且评估版本默认策略，不要把它当长期方案。</p>
+<p>如果业务上确实需要去重、或者有 join 没法直接删，那就另外一说了，数据去重可不是只有distinct。</p>
+<h2 id="完整复现脚本">完整复现脚本</h2>
+<p>脚本在 507 环境实际跑过，执行完会自动清理。所有表名、函数名、字段名都用了通用名字，注释全部 ASCII 英文。执行方式：</p>
+<pre><code class="language-bash">gsql -d postgres -p 5432 -f repro_unique_leak.sql
+</code></pre>
+<pre><code class="language-sql">\set ON_ERROR_STOP on
+\pset pager off
+
+-- Requires a GaussDB 507 environment with sysadmin privileges.
+-- Keep the DSL rule engine off so the simple SELECT DISTINCT keeps a Unique node.
+-- disable_hashagg forces Unique + Sort instead of HashAggregate.
+set enable_dsl_ruleengine = off;
+set enable_hashagg = off;
+
+drop table if exists t_repro_src cascade;
+drop table if exists t_repro_ustore cascade;
+drop table if exists t_repro_astore cascade;
+drop table if exists t_repro_mem_log cascade;
+drop table if exists t_repro_mem_result cascade;
+drop function if exists f_repro_log_stmt() cascade;
+drop function if exists p_repro_run(text,text) cascade;
+drop function if exists p_repro_cursor() cascade;
+
+-- Build a 209-column source table (pk1, pk2, c001..c207) with a composite primary key.
+do $$
+declare
+  v_cols text;
+  v_vals text;
+begin
+  select string_agg('c' || lpad(i::text, 3, '0') || ' integer', ', ')
+    into v_cols
+    from generate_series(1, 207) as i;
+  select string_agg('1', ', ')
+    into v_vals
+    from generate_series(1, 207) as i;
+  execute 'create table t_repro_src (pk1 integer not null, pk2 integer not null, '
+          || v_cols || ', primary key (pk1, pk2)) with (storage_type=ustore)';
+  execute 'insert into t_repro_src '
+          || 'select g, g + 1000000, ' || v_vals
+          || ' from generate_series(1, 5000) as g';
+end $$;
+
+create table t_repro_ustore with (storage_type=ustore) as
+select * from t_repro_src where 1=0;
+
+create table t_repro_astore with (storage_type=astore) as
+select * from t_repro_src where 1=0;
+
+create table t_repro_mem_log (
+  id serial,
+  nm text,
+  total_size bigint,
+  free_size bigint,
+  h883 bigint,
+  tracked_sum bigint
+);
+
+create table t_repro_mem_result (
+  note text,
+  nm text,
+  total_size bigint,
+  free_size bigint,
+  h883 bigint,
+  tracked_sum bigint
+);
+
+create or replace function f_repro_log_stmt() returns trigger as $$
+declare
+  v_nm text;
+  v_total bigint;
+  v_free bigint;
+  v_h883 bigint;
+  v_trk bigint;
+begin
+  select contextname, totalsize, freesize
+    into v_nm, v_total, v_free
+    from pv_session_memory_detail()
+   where contextname like 'Unique_%'
+   limit 1;
+
+  select coalesce(sum(size), 0)
+    into v_h883
+    from dbe_perf.track_memory_context_detail()
+   where file = 'heaptuple.cpp' and line = 883;
+
+  select coalesce(sum(size), 0)
+    into v_trk
+    from dbe_perf.track_memory_context_detail();
+
+  insert into t_repro_mem_log(nm, total_size, free_size, h883, tracked_sum)
+  values (v_nm, v_total, v_free, v_h883, v_trk);
+  return null;
+end;
+$$ language plpgsql;
+
+create trigger trg_repro_ustore
+after insert on t_repro_ustore
+for each statement execute procedure f_repro_log_stmt();
+
+create trigger trg_repro_astore
+after insert on t_repro_astore
+for each statement execute procedure f_repro_log_stmt();
+
+create or replace function p_repro_run(p_note text, p_sql text) returns void as $$
+declare
+  v_nm text;
+  v_row record;
+  cur refcursor;
+begin
+  open cur for
+    select distinct *
+    from t_repro_src
+   limit 1;
+  fetch cur into v_row;
+  select contextname into v_nm
+    from pv_session_memory_detail()
+   where contextname like 'Unique_%'
+   limit 1;
+  close cur;
+
+  delete from t_repro_mem_log;
+  perform dbe_perf.track_memory_context(v_nm);
+  execute p_sql;
+  perform dbe_perf.track_memory_context('');
+
+  insert into t_repro_mem_result
+  select p_note, nm, total_size, free_size, h883, tracked_sum
+    from t_repro_mem_log
+   order by id desc
+   limit 1;
+end;
+$$ language plpgsql;
+
+create or replace function p_repro_cursor() returns void as $$
+declare
+  v_nm text;
+  v_total bigint;
+  v_free bigint;
+  v_row record;
+  cur refcursor;
+begin
+  open cur for
+    select distinct *
+    from t_repro_src;
+  loop
+    fetch cur into v_row;
+    exit when not found;
+  end loop;
+
+  select contextname, totalsize, freesize
+    into v_nm, v_total, v_free
+    from pv_session_memory_detail()
+   where contextname like 'Unique_%'
+   limit 1;
+
+  insert into t_repro_mem_result
+  values ('cursor_5k', v_nm, v_total, v_free, 0, 0);
+  close cur;
+end;
+$$ language plpgsql;
+
+truncate table t_repro_ustore;
+select p_repro_run('ustore_1k',
+  'insert into t_repro_ustore select distinct * from t_repro_src limit 1000');
+
+truncate table t_repro_ustore;
+select p_repro_run('ustore_5k',
+  'insert into t_repro_ustore select distinct * from t_repro_src limit 5000');
+
+truncate table t_repro_astore;
+select p_repro_run('astore_5k',
+  'insert into t_repro_astore select distinct * from t_repro_src limit 5000');
+
+select p_repro_cursor();
+
+select note, nm, total_size, free_size,
+       total_size - free_size as used_size,
+       h883, tracked_sum
+  from t_repro_mem_result
+ order by note;
+
+drop table if exists t_repro_src cascade;
+drop table if exists t_repro_ustore cascade;
+drop table if exists t_repro_astore cascade;
+drop table if exists t_repro_mem_log cascade;
+drop table if exists t_repro_mem_result cascade;
+drop function if exists f_repro_log_stmt() cascade;
+drop function if exists p_repro_run(text,text) cascade;
+drop function if exists p_repro_cursor() cascade;
+</code></pre>
+<h2 id="opengauss-最新版复现脚本">openGauss 最新版复现脚本</h2>
+<p>openGauss 这边也整理了一份放在后面，脚本里同时包含两种场景：带复合主键的源表走原始写法，确认最新版优化器会直接把冗余 DISTINCT 消掉；不带任何主键和唯一索引的源表强制保留 Unique，确认 USTORE 泄漏本身还在。目标表分别建 USTORE 和 ASTORE 做对照。</p>
+<p>跑法：</p>
+<pre><code class="language-bash">gsql -d postgres -f repro_unique_leak_opengauss.sql
+</code></pre>
+<p>脚本自建自清，需要 sysadmin 权限：</p>
+<pre><code class="language-sql">\set ON_ERROR_STOP on
+\pset pager off
+
+-- Tested on openGauss 8.0.0-RC1 build 395ac6c6 (master commit 395ac6c67).
+-- Requires sysadmin privileges. Cleanup is done at the end.
+-- Keep HashAggregate off so SELECT DISTINCT uses Sort + Unique when Unique is retained.
+set enable_hashagg = off;
+
+drop table if exists t_og_src_pk cascade;
+drop table if exists t_og_src_nopk cascade;
+drop table if exists t_og_u_pk cascade;
+drop table if exists t_og_u_nopk cascade;
+drop table if exists t_og_a_nopk cascade;
+drop table if exists t_og_log cascade;
+drop table if exists t_og_res cascade;
+drop function if exists f_og_log_stmt() cascade;
+drop function if exists p_og_run(text,text,boolean) cascade;
+
+-- 209-column source with composite primary key (507 production pattern).
+-- 209-column source without any primary key or unique index (forces Unique).
+do $$
+declare
+  v_cols text;
+  v_vals text;
+begin
+  select string_agg('c' || lpad(i::text, 3, '0') || ' integer', ', ')
+    into v_cols
+    from generate_series(1, 207) as i;
+  select string_agg('1', ', ')
+    into v_vals
+    from generate_series(1, 207) as i;
+  execute 'create table t_og_src_pk (pk1 integer not null, pk2 integer not null, '
+          || v_cols || ', primary key (pk1, pk2)) with (storage_type=ustore)';
+  execute 'insert into t_og_src_pk '
+          || 'select g, g + 1000000, ' || v_vals
+          || ' from generate_series(1, 5000) as g';
+
+  select string_agg('c' || lpad(i::text, 3, '0') || ' integer', ', ')
+    into v_cols
+    from generate_series(1, 209) as i;
+  select string_agg(case when i = 1 then 'g' else '1' end, ', ')
+    into v_vals
+    from generate_series(1, 209) as i;
+  execute 'create table t_og_src_nopk (' || v_cols || ') with (storage_type=ustore)';
+  execute 'insert into t_og_src_nopk select ' || v_vals
+          || ' from generate_series(1, 5000) as g';
+end $$;
+
+create table t_og_u_pk with (storage_type=ustore) as
+select * from t_og_src_pk where 1=0;
+
+create table t_og_u_nopk with (storage_type=ustore) as
+select * from t_og_src_nopk where 1=0;
+
+create table t_og_a_nopk with (storage_type=astore) as
+select * from t_og_src_nopk where 1=0;
+
+create table t_og_log (
+  id serial,
+  nm text,
+  total_size bigint,
+  free_size bigint,
+  tracked_sum bigint
+);
+
+create table t_og_res (
+  note text,
+  nm text,
+  total_size bigint,
+  free_size bigint,
+  tracked_sum bigint
+);
+
+create or replace function f_og_log_stmt() returns trigger as $$
+declare
+  v_nm text;
+  v_total bigint;
+  v_free bigint;
+  v_trk bigint;
+begin
+  select max(contextname), max(totalsize), max(freesize)
+    into v_nm, v_total, v_free
+    from gs_session_memory_detail_tp()
+   where sessid like '%.' || pg_backend_pid()::text
+     and contextname like 'Unique_%';
+
+  select coalesce(sum(size), 0)
+    into v_trk
+    from dbe_perf.track_memory_context_detail();
+
+  insert into t_og_log(nm, total_size, free_size, tracked_sum)
+  values (v_nm, v_total, v_free, v_trk);
+  return null;
+end;
+$$ language plpgsql;
+
+create trigger trg_og_u_pk
+after insert on t_og_u_pk
+for each statement execute procedure f_og_log_stmt();
+
+create trigger trg_og_u_nopk
+after insert on t_og_u_nopk
+for each statement execute procedure f_og_log_stmt();
+
+create trigger trg_og_a_nopk
+after insert on t_og_a_nopk
+for each statement execute procedure f_og_log_stmt();
+
+create or replace function p_og_run(p_note text, p_sql text, p_need_unique boolean)
+returns void as $$
+declare
+  v_nm text;
+  v_total bigint;
+  v_free bigint;
+  v_row record;
+  cur refcursor;
+begin
+  if p_need_unique then
+    open cur for
+      select distinct *
+      from t_og_src_nopk
+     limit 1;
+    fetch cur into v_row;
+    select max(contextname), max(totalsize), max(freesize)
+      into v_nm, v_total, v_free
+      from gs_session_memory_detail_tp()
+     where sessid like '%.' || pg_backend_pid()::text
+       and contextname like 'Unique_%';
+    close cur;
+  end if;
+
+  delete from t_og_log;
+  if v_nm is not null then
+    perform dbe_perf.track_memory_context(v_nm);
+  end if;
+  execute p_sql;
+  if v_nm is not null then
+    perform dbe_perf.track_memory_context('');
+  end if;
+
+  insert into t_og_res
+  select p_note, nm, total_size, free_size, tracked_sum
+    from t_og_log
+   order by id desc
+   limit 1;
+end;
+$$ language plpgsql;
+
+-- Latest openGauss removes the redundant DISTINCT before planning.
+explain (costs off) insert into t_og_u_pk
+select distinct * from t_og_src_pk;
+
+truncate table t_og_u_pk;
+select p_og_run('pk_5k',
+  'insert into t_og_u_pk select distinct * from t_og_src_pk limit 5000', false);
+
+-- No unique constraint on the source: Unique is kept and hits the USTORE leak.
+truncate table t_og_u_nopk;
+select p_og_run('nopk_1k',
+  'insert into t_og_u_nopk select distinct * from t_og_src_nopk limit 1000', true);
+
+truncate table t_og_u_nopk;
+select p_og_run('nopk_5k',
+  'insert into t_og_u_nopk select distinct * from t_og_src_nopk limit 5000', true);
+
+truncate table t_og_a_nopk;
+select p_og_run('astore_5k',
+  'insert into t_og_a_nopk select distinct * from t_og_src_nopk limit 5000', true);
+
+select note,
+       coalesce(nm, '(no Unique)') as nm,
+       total_size,
+       free_size,
+       case when total_size is null then null else total_size - free_size end as used_size,
+       tracked_sum
+  from t_og_res
+ order by note;
+
+drop table if exists t_og_src_pk cascade;
+drop table if exists t_og_src_nopk cascade;
+drop table if exists t_og_u_pk cascade;
+drop table if exists t_og_u_nopk cascade;
+drop table if exists t_og_a_nopk cascade;
+drop table if exists t_og_log cascade;
+drop table if exists t_og_res cascade;
+drop function if exists f_og_log_stmt() cascade;
+drop function if exists p_og_run(text,text,boolean) cascade;
+</code></pre>
+<p>实测输出：</p>
+<pre><code class="language-text">   note    |           nm           | total_size | free_size | used_size | tracked_sum
+-----------+------------------------+------------+-----------+-----------+-------------
+ astore_5k | Unique_&lt;tid&gt;           |      42760 |      1936 |     40824 |       39249
+ nopk_1k   | Unique_&lt;tid&gt;           |    2123528 |   1019376 |   1104152 |      970304
+ nopk_5k   | Unique_&lt;tid&gt;           |    8414984 |   3054720 |   5360264 |     4698304
+ pk_5k     | (no Unique)            |            |           |           |           0
+(4 rows)
+</code></pre>
+<p><code>pk_5k</code> 没有 Unique，<code>tracked_sum</code> 是 0，说明最新版优化器在计划阶段就把冗余 DISTINCT 去掉了；<code>nopk_1k</code>、<code>nopk_5k</code> 强制保留 Unique，跟踪值差不多按行线性涨，每行 932 字节左右，<code>used_size</code> 每行 1064 字节左右；<code>astore_5k</code> 同样有 Unique，但几乎不涨，和 507 的现象对得上。<code>EXPLAIN</code> 那一步会直接显示 <code>Insert</code> 下面只有 <code>Seq Scan</code>，没有 <code>Unique</code> 节点。</p>
+<h2 id="总结">总结</h2>
+<p>这次的关键点其实有三条：</p>
+<p>一是 <code>mem_log</code> 生成时会把 <code>Unique</code> 和 <code>Unique_&lt;tid&gt;</code> 按前缀归并成一行，看到 <code>count=2</code> 不要以为是两个大上下文，真正的大头在 <code>Unique_&lt;tid&gt;</code>；直接查 <code>pv_session_memory_detail()</code> 看到的是分开的两行。</p>
+<p>二是 507 里主键包含在 DISTINCT 列表时，DISTINCT 能不能消掉受 <code>enable_dsl_ruleengine</code> 和节点规则缓存影响；现场默认 off，打开会话开关后如果规则缓存是空的也不会生效，要在默认库执行 <code>dsl_reload_rule()</code> 才能把系统表里的内置规则加载到节点缓存。新版本又把该开关默认改回 off，所以修复还是优先直接删冗余 DISTINCT，别把打开规则引擎当主方案。</p>
+<p>三是 507 里 <code>INSERT ... SELECT DISTINCT</code> 写 USTORE 目标表时，<code>uheapam_slot_get_tuple_from_slot</code> 会原地把 Unique 结果槽位改成 uheap 类型，后续每行 Unique 复制出来的 heap 元组被 <code>heap_to_uheap</code> 转换后不释放，线性泄漏在 <code>Unique_&lt;tid&gt;</code> 里。openGauss 上这段代码从 2021 年就存在，7.0.0-RC3 能直接复现；最新 master（8.0.0-RC1，395ac6c）加了基于主键和唯一索引的冗余 DISTINCT 消除，原始 SQL 不再生成 Unique，所以原始场景避开了，但强制保留 Unique 时 <code>HeapToUHeap</code> 照样按 932 字节/行漏，泄漏本身没修。内存不够就直接报错或触发更上层的保护。</p>
+<p>507 的实验是在 507 测试环境（build 19fa72ae）做的；客户现场是 build d791c80a 加 HP0003 热补丁，如果现场构建号不一致，最终还是要拿现场符号表和版本确认一遍。(这两个build，构建日期小时分钟都是一样的，只有秒不一样，应该是同一次构建，看样子GaussDB同一次构建的commit id可能会由于构建平台不一样而产生差异)</p>
+
+</div>
+</article>
+    </div>
+    
+    <div style="margin-top: 2em;">
+        
+        <a class="tag" href="../../tags/gaussdb/">gaussdb</a>
+        
+        <a class="tag" href="../../tags/opengauss/">opengauss</a>
+        
+    </div>
+    
+</article>
+<div style="margin-top: 3em; display: flex; justify-content: space-between;">
+    
+    <a href="../gaussdb-logical-backup-restore-end-of-copy-marker-corrupt/">&larr; 【GaussDB】逻辑备份还原报错"ERROR:  end-of-copy marker corrupt"的分析</a>
+    
+    
+    <a href="../gaussdb-tpops-upgrade-25-1-30-10-to-26-861-0-record/">【GaussDB】TPOPS 25.1.30.10升级到26.861.0操作记录 &rarr;</a>
+    
+</div>
+
+        </div>
+    </main>
+    <footer>
+        <div class="container">
+            <p>&copy; 2021-2026 DA-技术分享-静态站 &middot; Powered by <a href="https://halo.run" target="_blank">Halo</a> &middot; Static Mirror</p>
+            <p>湘ICP备2021015376号</p>
+        </div>
+    </footer>
+</body>
+</html>

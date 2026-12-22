@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>【GaussDB】逻辑备份还原报错"ERROR:  end-of-copy marker corrupt"的分析 - DA-技术分享-静态站</title>
+    <meta name="description" content="【GaussDB】逻辑备份还原报错"ERROR: end-of-copy marker corrupt"的分析 背景 先来看一个复现案例： 创建GBK库，并建表插入一行数据 gaussdb=# create database gbkdb encoding 'GBK';
+CREATE DATABASE">
+    <link rel="alternate" type="application/rss+xml" title="DA-技术分享-静态站 RSS" href="../../rss.xml">
+    <style>
+        :root {
+            --bg: #fff;
+            --text: #1a1a2e;
+            --text-secondary: #666;
+            --accent: #0066cc;
+            --accent-hover: #0052a3;
+            --border: #e5e7eb;
+            --code-bg: #f6f8fa;
+            --header-bg: #f8f9fa;
+            --max-width: 900px;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #1a1a2e;
+                --text: #e0e0e0;
+                --text-secondary: #aaa;
+                --accent: #4da6ff;
+                --accent-hover: #80bfff;
+                --border: #333;
+                --code-bg: #2a2a3e;
+                --header-bg: #16213e;
+            }
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.7;
+            min-height: 100vh;
+        }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { color: var(--accent-hover); text-decoration: underline; }
+        .container { max-width: var(--max-width); margin: 0 auto; padding: 0 20px; }
+        header {
+            background: var(--header-bg);
+            border-bottom: 1px solid var(--border);
+            padding: 16px 0;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        header .container { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+        .site-title { font-size: 1.3em; font-weight: 700; color: var(--text); }
+        .site-title:hover { text-decoration: none; color: var(--text); }
+        nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        nav a {
+            color: var(--text-secondary);
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 0.9em;
+            transition: background 0.2s;
+        }
+        nav a:hover { background: var(--border); color: var(--text); text-decoration: none; }
+        main { padding: 30px 0; min-height: 60vh; }
+        footer {
+            border-top: 1px solid var(--border);
+            padding: 20px 0;
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 0.85em;
+        }
+        footer a { color: var(--text-secondary); }
+        h1 { font-size: 1.8em; margin-bottom: 0.5em; line-height: 1.3; }
+        h2 { font-size: 1.4em; margin: 1.5em 0 0.5em; padding-bottom: 0.3em; border-bottom: 1px solid var(--border); }
+        h3 { font-size: 1.2em; margin: 1.2em 0 0.4em; }
+        pre {
+            background: var(--code-bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 16px;
+            overflow-x: auto;
+            font-size: 0.9em;
+            line-height: 1.5;
+        }
+        code {
+            font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+            font-size: 0.9em;
+        }
+        :not(pre) > code {
+            background: var(--code-bg);
+            padding: 2px 6px;
+            border-radius: 3px;
+        }
+        img { max-width: 100%; height: auto; border-radius: 4px; }
+        table { border-collapse: collapse; width: 100%; margin: 1em 0; }
+        th, td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; }
+        th { background: var(--header-bg); font-weight: 600; }
+        blockquote {
+            border-left: 4px solid var(--accent);
+            padding: 8px 16px;
+            margin: 1em 0;
+            color: var(--text-secondary);
+            background: var(--header-bg);
+        }
+        .tag { display: inline-block; background: var(--code-bg); border: 1px solid var(--border); padding: 2px 10px; border-radius: 12px; font-size: 0.85em; margin: 2px; }
+        .tag:hover { background: var(--border); text-decoration: none; }
+        .meta { color: var(--text-secondary); font-size: 0.9em; margin-bottom: 1em; }
+        .meta span { margin-right: 16px; }
+        .post-list { list-style: none; }
+        .post-list li { padding: 12px 0; border-bottom: 1px solid var(--border); }
+        .post-list .date { color: var(--text-secondary); font-size: 0.85em; min-width: 100px; display: inline-block; }
+        .post-list .title { font-size: 1.05em; }
+        .excerpt { color: var(--text-secondary); font-size: 0.9em; margin-top: 4px; }
+        .category-header { margin: 2em 0 0.5em; font-weight: 600; }
+        .page-header { margin-bottom: 1.5em; }
+        .page-header p { color: var(--text-secondary); margin-top: 0.3em; }
+        .back-link { display: inline-block; margin-bottom: 1em; font-size: 0.9em; }
+        @media (max-width: 768px) {
+            header .container { flex-direction: column; align-items: flex-start; }
+            nav { gap: 4px; }
+            nav a { padding: 3px 6px; font-size: 0.82em; }
+            h1 { font-size: 1.5em; }
+            .post-list .date { display: block; margin-bottom: 2px; }
+        }
+    </style>
+    
+</head>
+<body>
+    <header>
+        <div class="container">
+            <a class="site-title" href="../../">DA-技术分享-静态站</a>
+            <nav>
+                <a href="../../">首页</a>
+                <a href="../">文章归档</a>
+                <a href="../../tags/">标签</a>
+                <a href="../../moments/">记事本</a>
+                <a href="../../online-tools/">在线工具</a>
+                <a href="../../CV/">关于我</a>
+            </nav>
+        </div>
+    </header>
+    <main>
+        <div class="container">
+            
+<a class="back-link" href="../">&larr; 返回文章列表</a>
+<article>
+    <h1>【GaussDB】逻辑备份还原报错"ERROR:  end-of-copy marker corrupt"的分析</h1>
+    <div class="meta">
+        
+        <span>2026-12-22</span>
+        
+        <span>2 阅读</span>
+        
+    </div>
+    <div class="post-body">
+        <article class="joe_detail__article animated fadeIn center-img line-numbers">
+<div id="post-inner">
+
+<h1 id="gaussdb逻辑备份还原报错error--end-of-copy-marker-corrupt的分析">【GaussDB】逻辑备份还原报错"ERROR:  end-of-copy marker corrupt"的分析</h1>
+<h2 id="背景">背景</h2>
+<p>先来看一个复现案例：</p>
+<ol>
+<li>创建GBK库，并建表插入一行数据</li>
+</ol>
+<pre><code class="language-sql">gaussdb=# create database gbkdb encoding 'GBK';
+CREATE DATABASE
+gaussdb=# \c gbkdb
+Non-SSL connection (SSL connection is recommended when requiring high-security)
+You are now connected to database "gbkdb" as user "rdsAdmin".
+gbkdb=# create table t (id int,context text);
+CREATE TABLE
+gbkdb=# insert into t values (1,'天下无賊.mp4');
+INSERT 0 1
+gbkdb=# \q
+</code></pre>
+<ol start="2">
+<li>使用gs_dump给刚建的库做个逻辑备份</li>
+</ol>
+<pre><code class="language-sql"> [Ruby@gaussdb-dn2 ~]$ gs_dump -p 8000 gbkdb -F p -f gbkdb_20261221.sql
+gs_dump[user='rdsAdmin'][localhost][port='8000'][gbkdb][2026-12-21 10:57:09]: The total objects number is 472.
+gs_dump[user='rdsAdmin'][localhost][port='8000'][gbkdb][2026-12-21 10:57:10]: [100.00%] 472 objects have been dumped.
+gs_dump[user='rdsAdmin'][localhost][port='8000'][gbkdb][2026-12-21 10:57:10]: WARNING:  Extension is not a secure feature, and it may cause unexpected errors.
+gs_dump[user='rdsAdmin'][localhost][port='8000'][gbkdb][2026-12-21 10:57:10]: dump database gbkdb successfully
+gs_dump[user='rdsAdmin'][localhost][port='8000'][gbkdb][2026-12-21 10:57:10]: total time: 4006  ms
+</code></pre>
+<ol start="3">
+<li>创建一个新的gbk库</li>
+</ol>
+<pre><code class="language-sql">[Ruby@gaussdb-dn2 ~]$ gsql -r -d postgres -p 8000
+gsql ((GaussDB Kernel 506.0.0.SPC0100 build e324981f) compiled at 2025-04-27 14:27:52 last mr 23420 release)
+Non-SSL connection (SSL connection is recommended when requiring high-security)
+Type "help" for help.
+
+gaussdb=# create database gbkdb2 encoding 'GBK';
+CREATE DATABASE
+gaussdb=# \q
+</code></pre>
+<ol start="4">
+<li>将刚刚的逻辑备份还原到新的gbk库中</li>
+</ol>
+<pre><code class="language-sql">[Ruby@gaussdb-dn2 ~]$ gsql -r -p 8000 -d gbkdb2 -f gbkdb_20261221.sql
+SET
+SET
+SET
+SET
+SET
+SET
+gsql:gbkdb_20261221.sql:11: WARNING:  Extension is not a secure feature, and it may cause unexpected errors.
+SET
+SET
+ANONYMOUS BLOCK EXECUTE
+SET
+SET
+SET
+SET
+CREATE TABLE
+ALTER TABLE
+gsql:gbkdb_20261221.sql:50: ERROR:  end-of-copy marker corrupt
+CONTEXT:  COPY t, line 1.
+REVOKE
+REVOKE
+GRANT
+GRANT
+total time: 334  ms
+[Ruby@gaussdb-dn2 ~]$
+</code></pre>
+<p>出现报错 <code>ERROR:  end-of-copy marker corrupt</code>,也确认了数据没有导入成功，表里是空的：</p>
+<pre><code>[Ruby@gaussdb-dn2 ~]$ gsql -r -d gbkdb2 -p8000 -r
+gsql ((GaussDB Kernel 506.0.0.SPC0100 build e324981f) compiled at 2025-04-27 14:27:52 last mr 23420 release)
+Non-SSL connection (SSL connection is recommended when requiring high-security)
+Type "help" for help.
+
+gbkdb2=# select * from t;
+ id | context
+----+---------
+(0 rows)
+
+gbkdb2=#
+</code></pre>
+<h2 id="分析">分析</h2>
+<p>先说结论，本质上这就是一个BUG导致，从GaussDB第一个版本起延续至今（20261221）的BUG。而这个BUG发生时可能伴随多种现象，比如字段超长、无效字节等，所以有很多数据库内核的产品或者研发人员往往会认为这是数据有问题、有乱码，没有深入去分析。</p>
+<p>具体是什么原因呢？</p>
+<p>看报错"ERROR:  end-of-copy marker corrupt"，这个错误发生在，在copy导入的数据中，<code>\.</code> 这两个连续的字符，出现在不该出现的地方，因为<code>\.</code>表示的就是copy from stdin导入数据的结束，如果数据中间出现了，就会异常退出。</p>
+<p>然而，正常情况下，如果数据中真的有<code>\.</code>，使用gs_dump或者copy导出时，会自动加上转义，导入时根本不会出现这个报错。</p>
+<p>这里有个关键，就是源库是GBK字符集，而这个 <code>\</code> ,在GBK字符集里可是不得不提的臭名昭著的<code>0x5c</code>问题。</p>
+<p><code>\</code>的ascii码是 <code>5C</code>，而GBK字符集里有118个字符的第二个字节是 <code>5C</code>,很多软件在识别转义符的时候，都是搜 <code>5C</code> 这个字节，因为UTF8的标准里，<code>5C</code>只可能作为单字节字符，不会出现在多字节字符中。而GBK不按标准来，硬把<code>5C</code>塞了进去，所以如果软件有处理GBK字符的需要，就必须进行特殊逻辑的处理。</p>
+<p>也就是说，如果一个GBK字符的第二个字节是<code>5C</code>，不做特殊处理的话，软件会识别为一个<code>\</code>，如果后面有个<code>.</code>，就会组合成<code>\.</code>，就出现了上面所说的问题。</p>
+<p>我们以前在做openGauss的商业发行版MogDB时，就遇到过这个问题。当时的场景是使用MogDB原厂工具MTK做数据迁移（mtk使用copy导入数据），遇到一个无效的字符序列的报错，而当我们深挖到底是什么字符时，发现数据并非非法字符，而是被数据库内核copy导入时，进行了错误的分割。</p>
+<p>于是我们当时就在MogDB 5.0.1版本中进行了修复，并且把问题反馈到了openGauss社区，社区也在openGauss 5.0.1版本里进行了修复：</p>
+<p><a href="https://gitee.com/opengauss/openGauss-server/issues/I7GPV2">https://gitee.com/opengauss/openGauss-server/issues/I7GPV2</a></p>
+<p><a href="https://gitee.com/opengauss/openGauss-server/pulls/3661/files">https://gitee.com/opengauss/openGauss-server/pulls/3661/files</a></p>
+<p><img alt="image-sorU.png" sizes="(max-width: 640px) 94vw, (max-width: 768px) 92vw, (max-width: 1024px) 88vw, min(800px, 85vw)" src="../../upload/image-sorU.png" srcset="../../upload/image-sorU.png?width=1600 1600w, ../../upload/image-sorU.png?width=800 800w, ../../upload/image-sorU.png?width=1200 1200w, ../../upload/image-sorU.png?width=400 400w"/></p>
+<p>这里原本逻辑就是只判断<code>cstate-&gt;encoding_embeds_ascii &amp;&amp; IS_HIGHBIT_SET(c)</code>，修复后，先加<code>sec = copy_raw_buf[raw_buf_ptr];</code>预读下一个字节，然后加上了对GBK和GB18030字符集的判断，避免了单字节判断的歧义。</p>
+<p>虽然openGauss早就修了，但GaussDB无视了这个修复，所以至今一直存在问题。</p>
+<p>另外顺带提一下，原本这个问题与导入的库的字符集是无关的，但MogDB 在5.0.5的时候为了额外支持另一个需求，这个场景导入到GBK库还正常，导入到UTF8库也同样报错了。</p>
+<h2 id="规避方案">规避方案</h2>
+<ul>
+<li>
+<p>方案一：<br/>
+如果数据量少，可以在gs_dump时，加上<code>--inserts</code>，让其生成<code>insert into values</code>的插入语句，避免走到copy的错误逻辑,但insert速度很慢；</p>
+</li>
+<li>
+<p>方案二：<br/>
+如果数据量大，则可以在gs_dump时，加上<code>--encoding=UTF8</code> 或<code>-E UTF8</code>,让其在导出时先进行转码，避免数据中产生<code>5C</code>。</p>
+</li>
+</ul>
+<p>推荐使用方案二，以下是方案二的演示：</p>
+<pre><code class="language-sql">[Ruby@gaussdb-dn2 ~]$ gs_dump -p 8000 gbkdb -F p -E UTF8 -f gbkdb_20261221_2.sql
+gs_dump[user='rdsAdmin'][localhost][port='8000'][gbkdb][2026-12-21 13:27:27]: The total objects number is 472.
+gs_dump[user='rdsAdmin'][localhost][port='8000'][gbkdb][2026-12-21 13:27:28]: [100.00%] 472 objects have been dumped.
+gs_dump[user='rdsAdmin'][localhost][port='8000'][gbkdb][2026-12-21 13:27:28]: WARNING:  Extension is not a secure feature, and it may cause unexpected errors.
+gs_dump[user='rdsAdmin'][localhost][port='8000'][gbkdb][2026-12-21 13:27:28]: dump database gbkdb successfully
+gs_dump[user='rdsAdmin'][localhost][port='8000'][gbkdb][2026-12-21 13:27:28]: total time: 3924  ms
+[Ruby@gaussdb-dn2 ~]$ gsql -r -p 8000 -d gbkdb2 -f gbkdb_20261221_2.sql
+SET
+SET
+SET
+SET
+SET
+SET
+gsql:gbkdb_20261221_2.sql:11: WARNING:  Extension is not a secure feature, and it may cause unexpected errors.
+SET
+SET
+ANONYMOUS BLOCK EXECUTE
+SET
+SET
+SET
+SET
+gsql:gbkdb_20261221_2.sql:38: ERROR:  Relation "t" already exists in schema "public".
+DETAIL:  Creating new table with existing name in the same schema.
+ALTER TABLE
+COPY 1
+REVOKE
+REVOKE
+GRANT
+GRANT
+total time: 152  ms
+[Ruby@gaussdb-dn2 ~]$ gsql -r -d gbkdb2 -p 8000
+gsql ((GaussDB Kernel 506.0.0.SPC0100 build e324981f) compiled at 2025-04-27 14:27:52 last mr 23420 release)
+Non-SSL connection (SSL connection is recommended when requiring high-security)
+Type "help" for help.
+
+gbkdb2=# select * from t;
+ id |   context
+----+--------------
+  1 | 天下无賊.mp4
+(1 row)
+
+gbkdb2=#
+</code></pre>
+<h2 id="能不能在导出前检查">能不能在导出前检查？</h2>
+<p>GBK导出UTF8再导回GBK，中间可能会存在一些数据失真，所以理想状态还是GBK导出GBK，只有在数据中的确有第二个字节为5C的字符时才需要用UTF8导出，所以文本后面附上 <a href="#GBK%E7%AC%AC%E4%BA%8C%E5%AD%97%E8%8A%82%E4%B8%BA0x5C%E7%9A%84118%E4%B8%AA%E5%AD%97%E7%AC%A6">GBK第二字节为0x5C的118个字符</a></p>
+<h2 id="附录gbk第二字节为0x5c的118个字符">附录：GBK第二字节为0x5C的118个字符</h2>
+<p>格式为 <code>字符(U+码位,GBK字节)</code>，按GBK字节升序排列：</p>
+<pre><code class="language-text">乗(U+4E57,815C)  俓(U+4FD3,825C)  僜(U+50DC,835C)  刓(U+5213,845C)  匼(U+533C,855C)  哱(U+54F1,865C)  嘰(U+5630,875C)  圽(U+573D,885C)
+塡(U+5861,895C)  奬(U+596C,8A5C)  媆(U+5A86,8B5C)  孿(U+5B7F,8C5C)  峔(U+5CD4,8D5C)  嶾(U+5DBE,8E5C)  廫(U+5EEB,8F5C)  怽(U+603D,905C)
+慭(U+616D,915C)  抃(U+6283,925C)  揬(U+63EC,935C)  擻(U+64FB,945C)  昞(U+661E,955C)  朶(U+6736,965C)  梊(U+688A,975C)  榎(U+698E,985C)
+橽(U+6A7D,995C)  歕(U+6B55,9A5C)  沑(U+6C91,9B5C)  淺(U+6DFA,9C5C)  漒(U+6F12,9D5C)  瀄(U+7004,9E5C)  焅(U+7105,9F5C)  燶(U+71F6,A05C)
+╘(U+2558,A85C)  ‐(U+2010,A95C)  猏(U+730F,AA5C)  玕(U+7395,AB5C)  琝(U+741D,AC5C)  璡(U+74A1,AD5C)  甛(U+751B,AE5C)  痋(U+75CB,AF5C)
+癨(U+7668,B05C)  盶(U+76F6,B15C)  瞈(U+7788,B25C)  砛(U+781B,B35C)  碶(U+78B6,B45C)  礬(U+792C,B55C)  禱(U+79B1,B65C)  穃(U+7A43,B75C)
+竆(U+7AC6,B85C)  筡(U+7B61,B95C)  篭(U+7BED,BA5C)  籠(U+7C60,BB5C)  糪(U+7CEA,BC5C)  絓(U+7D53,BD5C)  綷(U+7DB7,BE5C)  縗(U+7E17,BF5C)
+繺(U+7E7A,C05C)  羂(U+7F82,C15C)  耚(U+801A,C25C)  肻(U+80BB,C35C)  腬(U+816C,C45C)  臷(U+81F7,C55C)  芢(U+82A2,C65C)  荺(U+837A,C75C)
+萛(U+841B,C85C)  蒤(U+84A4,C95C)  蔦(U+8526,CA5C)  薥(U+85A5,CB5C)  蘚(U+861A,CC5C)  蚛(U+869B,CD5C)  蝄(U+8744,CE5C)  蟎(U+87CE,CF5C)
+衆(U+8846,D05C)  裓(U+88D3,D15C)  襖(U+8956,D25C)  覾(U+89BE,D35C)  診(U+8A3A,D45C)  誠(U+8AA0,D55C)  謀(U+8B00,D65C)  譢(U+8B62,D75C)
+豛(U+8C5B,D85C)  賊(U+8CCA,D95C)  赲(U+8D72,DA5C)  踈(U+8E08,DB5C)  躙(U+8E99,DC5C)  輁(U+8F01,DD5C)  轡(U+8F61,DE5C)  運(U+904B,DF5C)
+郳(U+90F3,E05C)  醆(U+9186,E15C)  鈂(U+9202,E25C)  鉢(U+9262,E35C)  鋅(U+92C5,E45C)  錦(U+9326,E55C)  鎈(U+9388,E65C)  鏫(U+93EB,E75C)
+鑌(U+944C,E85C)  閈(U+9588,E95C)  闬(U+95EC,EA5C)  隲(U+96B2,EB5C)  靄(U+9744,EC5C)  韁(U+97C1,ED5C)  頫(U+982B,EE5C)  颸(U+98B8,EF5C)
+餦(U+9926,F05C)  馶(U+99B6,F15C)  騖(U+9A16,F25C)  骪(U+9AAA,F35C)  鬨(U+9B28,F45C)  鮘(U+9B98,F55C)  鯸(U+9BF8,F65C)  鱘(U+9C58,F75C)
+鳿(U+9CFF,F85C)  鵟(U+9D5F,F95C)  鶿(U+9DBF,FA5C)  鸤(U+9E24,FB5C)  黒(U+9ED2,FC5C)  齖(U+9F56,FD5C)
+</code></pre>
+
+</div>
+</article>
+    </div>
+    
+    <div style="margin-top: 2em;">
+        
+        <a class="tag" href="../../tags/gaussdb/">gaussdb</a>
+        
+    </div>
+    
+</article>
+<div style="margin-top: 3em; display: flex; justify-content: space-between;">
+    
+    <span></span>
+    
+    
+    <a href="../gaussdb-insert-select-distinct-ustore-unique-memory-context-surge/">【GaussDB】INSERT SELECT DISTINCT 写入 USTORE 表导致 Unique 内存上下文暴涨的排查记录 &rarr;</a>
+    
+</div>
+
+        </div>
+    </main>
+    <footer>
+        <div class="container">
+            <p>&copy; 2021-2026 DA-技术分享-静态站 &middot; Powered by <a href="https://halo.run" target="_blank">Halo</a> &middot; Static Mirror</p>
+            <p>湘ICP备2021015376号</p>
+        </div>
+    </footer>
+</body>
+</html>

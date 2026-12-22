@@ -6,6 +6,19 @@
     <description/>
     <language>zh-CN</language>
     <item>
+      <title>【GaussDB】逻辑备份还原报错"ERROR:  end-of-copy marker corrupt"的分析</title>
+      <link>https://www.darkathena.top/archives/gaussdb-logical-backup-restore-end-of-copy-marker-corrupt</link>
+      <description>【GaussDB】逻辑备份还原报错"ERROR: end-of-copy marker corrupt"的分析 背景 先来看一个复现案例： 创建GBK库，并建表插入一行数据 gaussdb=# create database gbkdb encoding 'GBK';
+CREATE DATABASE</description>
+      <pubDate>Tue, 22 Dec 2026 08:06:50 +0000</pubDate>
+    </item>
+    <item>
+      <title>【GaussDB】INSERT SELECT DISTINCT 写入 USTORE 表导致 Unique 内存上下文暴涨的排查记录</title>
+      <link>https://www.darkathena.top/archives/gaussdb-insert-select-distinct-ustore-unique-memory-context-surge</link>
+      <description>【GaussDB】INSERT SELECT DISTINCT 写入 USTORE 表导致 Unique 内存上下文暴涨的排查记录 背景 环境信息：GaussDB 507.0.0 集中式版本 客户反馈有个跑批存储过程执行没成功，但没有任何报错信息，我看了下，存储过程里面就是一条很普通的 insert</description>
+      <pubDate>Tue, 22 Dec 2026 08:06:43 +0000</pubDate>
+    </item>
+    <item>
       <title>【GaussDB】TPOPS 25.1.30.10升级到26.861.0操作记录</title>
       <link>https://www.darkathena.top/archives/gaussdb-tpops-upgrade-25-1-30-10-to-26-861-0-record</link>
       <description>【GaussDB】TPOPS 25.1.30.10升级到26.861.0操作记录 背景 GaussDB 507已经发布了半年了，虽然我已经弄了容器可以自己做SQL测试，但是TPOPS环境还是没去弄，复现和排查一些TPOPS的问题时，只能反编译源码分析，无法实测验证（比如507版本新增的容灾组功能）。</description>
@@ -302,18 +315,6 @@
       <link>https://www.darkathena.top/archives/Optimizing-KEEP-Aggregations-in-GaussDB-From-123s-to-18s</link>
       <description>【GaussDB】 排序聚合SQL 性能优化分析：从 123s 到 18s 的优化之路 注：本文所有对象名及字段名均已做脱敏处理 一、业务背景与需求描述 1.1 业务场景 某金融交易系统需要查询每日行情数据，针对每个交易品种（asset_id），获取两个时间段的最新行情快照： 全日快照：在 upda</description>
       <pubDate>Sat, 23 May 2026 16:00:09 +0000</pubDate>
-    </item>
-    <item>
-      <title>【GaussDB】排查报错"ERROR: Plpgsql estate is null"</title>
-      <link>https://www.darkathena.top/archives/troubleshooting-error-plpgsql-estate-is-null-in-gaussdb</link>
-      <description>【GaussDB】排查报错"ERROR: Plpgsql estate is null" 背景 客户在 GaussDB 中执行一个上万行的匿名块时，遇到了 ERROR: Plpgsql estate is null 报错。通过手动加日志点位二分法，定位到报错 SQL 与子函数调用相关。单独调用子函数</description>
-      <pubDate>Sat, 23 May 2026 08:37:56 +0000</pubDate>
-    </item>
-    <item>
-      <title>【DuckDB】一条 SQL 同时连接 Oracle 和 GaussDB</title>
-      <link>https://www.darkathena.top/archives/duckdb-connect-oracle-gaussdb</link>
-      <description>【DuckDB】一条 SQL 同时连接 Oracle 和 GaussDB 前言 在数据迁移、数据比对、异构数据库运维等场景中，经常需要同时查询多个不同类型的数据库。DuckDB 作为一款嵌入式分析型数据库，支持通过扩展连接多种外部数据源。本文将演示如何在一条 SQL 中同时连接 Oracle 和 G</description>
-      <pubDate>Sat, 23 May 2026 08:37:47 +0000</pubDate>
     </item>
   </channel>
 </rss>
